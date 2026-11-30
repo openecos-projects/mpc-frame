@@ -1,8 +1,8 @@
-# Private netlist integration
+# Developer netlist integration
 
 [中文说明](../cn/integration.md)
 
-Users connect, simulate, and export RTL. After the team backend completes each macro, the private layer accepts signal netlists and generates FrameTop. Macro GDS, LEF, Lib, and other physical data remain in the team backend for top-level implementation, outside this framework.
+Users connect, simulate, and export RTL. After the team backend completes each macro, the integration layer accepts signal netlists and generates FrameTop. Macro GDS, LEF, Lib, and other physical data remain in the team backend for top-level implementation, outside this framework.
 
 Maintain one `integration/assembly.json` with netlist paths, optional RTL exports, and slots. See `integration/assembly.example.json`:
 
@@ -59,9 +59,9 @@ These entries explicitly report `STRUCTURAL CHECK ONLY`: interfaces and structur
 
 Different revisions or views of one UID cannot coexist. User exports preserve source names. Assign distinct hard-macro tops before backend work and keep them consistent across netlist and backend-managed physical/timing views. Flatten ordinary RTL hierarchy in synthesis; remaining submodules and blackboxes must avoid name conflicts. Integration checks tops, residual hierarchy, frame, and library definitions without renaming hard-macro netlists. Repeated instances of one macro are supported, and shared standard-cell libraries load once.
 
-RTL fallback isolates internal modules/interfaces/packages only in private build copies while preserving macro tops and original artifacts. Daily assembly and tapeout-export use the same private copies. New artifacts use format 3 without renames; format 2 remains readable with its old top and netlist names intact.
+RTL fallback isolates internal modules/interfaces/packages only in integration build copies while preserving macro tops and original artifacts. Daily assembly and tapeout-export use the same build copies. New artifacts use format 3 without renames; format 2 remains readable with its old top and netlist names intact.
 
-External models live in `integration/libraries.json`, with paths relative to the private repository. Its `default_dependencies` is `["cx55-h7c-0110"]`, so individual macros need not repeat the 0110 library. Register additional libraries and reference them in dependencies. RTL export dependencies are inherited automatically and must match the configured model hashes. Library names must be unique and libraries cannot redeclare the same cell. Change technology defaults in this shared configuration.
+External models live in `integration/libraries.json`, with paths relative to the integration repository. Its `default_dependencies` is `["cx55-h7c-0110"]`, so individual macros need not repeat the 0110 library. Register additional libraries and reference them in dependencies. RTL export dependencies are inherited automatically and must match the configured model hashes. Library names must be unique and libraries cannot redeclare the same cell. Change technology defaults in this shared configuration.
 
 Generated files live in `build/assembly/`: FrameMacroInstances.svh directly instantiates macros; simulation.f contains selected views and functional models; synthesis.f uses blackbox boundaries for netlist macros; assembly.lock.json records resolved slots, versions, cells, views, and library hashes automatically. Use file lists with `-F`; paths are relative to each list.
 
@@ -69,4 +69,4 @@ For debugging, `make assemble` only generates assembly files, `make lint` genera
 
 Ordinary top-level lint uses a lightweight slot 0 reference placeholder. Run `make reference-test` for full reference simulation. Use `make tapeout-export` for the CX55 logical handoff with actual reference RTL, process IO, ICG, functional models, and constraint templates; see [CX55 handoff](tapeout.md).
 
-build/macros/<digest>/ is a reproducible artifact store excluded from Git. Repeating identical inputs preserves revisions. Keep original netlists and optional RTL tar files in internal storage, commit assembly.json and libraries.json, and regenerate in new environments. Users receive a separate User Kit repository whose public docs describe only their workflow.
+build/macros/<digest>/ is a reproducible artifact store excluded from Git. Repeating identical inputs preserves revisions. Keep original netlists and optional RTL tar files in internal storage, commit assembly.json and libraries.json, and regenerate in new environments. Users develop designs in the separate User Kit repository, whose site documents their workflow. The public integration repository provides developer tools and documentation.

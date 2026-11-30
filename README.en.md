@@ -2,7 +2,7 @@
 
 [中文说明](README.md)
 
-This repository receives macro signal netlists, validates interfaces, generates FrameTop, and exports RTL and filelists for the team's backend flow. User templates, macro export tools, user documentation, and the documentation site are maintained in the separate mpc-user-kit repository.
+This repository receives macro signal netlists, validates interfaces, generates FrameTop, and exports RTL and filelists for the team's backend flow. The integration repository remains Public. User templates, macro export tools, and user documentation are maintained in the separate [mpc-user-kit repository](https://github.com/openecos-projects/mpc-user-kit); onboarding is covered by the [user documentation site](https://openecos-projects.github.io/mpc-user-kit/).
 
 ```sh
 make setup

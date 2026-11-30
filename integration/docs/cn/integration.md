@@ -1,8 +1,8 @@
-# 私有网表集成
+# 开发者网表集成
 
 [English](../en/integration.md)
 
-用户层完成接入、仿真和 RTL 导出；团队后端完成各宏后，私有层接收信号网表并生成 FrameTop。GDS、LEF、Lib 等数据由团队后端独立管理，在 FrameTop 的后端阶段使用，不流入本框架。
+用户层完成接入、仿真和 RTL 导出；团队后端完成各宏后，集成层接收信号网表并生成 FrameTop。GDS、LEF、Lib 等数据由团队后端独立管理，在 FrameTop 的后端阶段使用，不流入本框架。
 
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
@@ -59,9 +59,9 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 
 同一 UID 的不同版本或不同视图不能混用。用户导出保留源码名称；不同硬宏必须在后端前确定不同顶层名，保持网表和团队管理的物理／时序视图一致。团队综合应展平普通 RTL 层次，保留的子模块或黑盒须避免重名。集成层检查顶层、残留层次、框架及库定义冲突，硬宏网表不自动改名；同一宏可重复实例化，公共标准单元库只加载一次。
 
-RTL fallback 仅在私有 build 副本中隔离内部 module/interface/package，保留宏顶层名，用户交付包不变。该副本同时用于日常组装和 tapeout-export。新交付格式为 3，不含 renames；仍可读取格式 2 的旧包，保留旧顶层及网表名称。
+RTL fallback 仅在集成层 build 副本中隔离内部 module/interface/package，保留宏顶层名，用户交付包不变。该副本同时用于日常组装和 tapeout-export。新交付格式为 3，不含 renames；仍可读取格式 2 的旧包，保留旧顶层及网表名称。
 
-外部模型统一配置在 `integration/libraries.json`，路径相对私有仓库。`default_dependencies` 已设为 `["cx55-h7c-0110"]`，每个宏无需重复填写 0110 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
+外部模型统一配置在 `integration/libraries.json`，路径相对主仓库。`default_dependencies` 已设为 `["cx55-h7c-0110"]`，每个宏无需重复填写 0110 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
 
 生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
 
@@ -69,4 +69,4 @@ RTL fallback 仅在私有 build 副本中隔离内部 module/interface/package�
 
 普通顶层 lint 的 slot 0 使用轻量 reference 占位。完整 reference 仿真使用 `make reference-test`；正式 CX55 逻辑交付使用 `make tapeout-export`，自动包含真实 reference、工艺 IO、ICG、功能模型和约束模板，见 [CX55 顶层交付](tapeout.md)。
 
-`build/macros/<摘要>/` 是不进 Git 的可重建制品存储。同样内容重复运行不会创建新版本。内部存储保留原网表和可选 RTL tar，提交 assembly.json 与 libraries.json；新环境可重新生成。用户只获得独立 User Kit 仓库，公开文档仅描述用户流程。
+`build/macros/<摘要>/` 是不进 Git 的可重建制品存储。同样内容重复运行不会创建新版本。内部存储保留原网表和可选 RTL tar，提交 assembly.json 与 libraries.json；新环境可重新生成。用户通过独立 User Kit 仓库完成设计接入，其文档站仅描述用户流程；公开主仓库提供开发者集成工具和文档。

@@ -2,7 +2,7 @@
 
 [中文说明](../cn/verification.md)
 
-Users connect MacroTop, simulate, export RTL, and submit it to the team's backend tools. The private layer imports signal netlists in batches and generates FrameTop. The team's backend flow uses macro physical data directly during top-level implementation; this framework does not ingest or associate physical views.
+Users connect MacroTop, simulate, export RTL, and submit it to the team's backend tools. The integration layer imports signal netlists in batches and generates FrameTop. The team's backend flow uses macro physical data directly during top-level implementation; this framework does not ingest or associate physical views.
 
 | Coverage | Acceptance entry |
 | --- | --- |
@@ -15,7 +15,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | Developer bilingual documentation and source index | docs-check, source-tree-check |
 
-Users maintain only macro.json without repeating defaults. Private integration keeps inputs, slots, and optional views in assembly.json and technology defaults in libraries.json. make integrate generates, lints, and tests the selected macros; full framework regression is a maintenance entry. artifact.json, prepared.json, assembly.lock.json, and tapeout.lock.json are generated outputs.
+Users maintain only macro.json without repeating defaults. Integration keeps inputs, slots, and optional views in assembly.json and technology defaults in libraries.json. make integrate generates, lints, and tests the selected macros; full framework regression is a maintenance entry. artifact.json, prepared.json, assembly.lock.json, and tapeout.lock.json are generated outputs.
 
 Stage changes, then run `make source-tree-check` before committing. It reads the Git index and rejects generated directories, caches, exports, test logs, local environments, and external macro inputs, including files staged with `git add -f`. Fixed boot images are test inputs allowed at exact paths.
 

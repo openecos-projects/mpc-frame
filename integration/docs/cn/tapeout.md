@@ -2,7 +2,7 @@
 
 [English](../en/tapeout.md)
 
-本流程在私有集成层生成可交给团队后端的逻辑工程。用户仍只接入 MacroTop、运行 Verilator、导出 RTL；宏的 GDS、LEF、Lib 和电源／版图数据由团队后端管理，不流入本框架。
+本流程在开发者集成层生成可交给团队后端的逻辑工程。用户仍只接入 MacroTop、运行 Verilator、导出 RTL；宏的 GDS、LEF、Lib 和电源／版图数据由团队后端管理，不流入本框架。
 
 ## 使用
 
@@ -20,7 +20,7 @@ make tapeout-export TAPEOUT_OUTPUT=dist/tapeout-rev2
 
 ## 顶层与单元
 
-`FrameTop` 外部接口保持 `clock`、`reset`、`user_io[72:0]`。普通仿真使用逻辑引脚；私有交付清单启用 `FRAME_CX55`：
+`FrameTop` 外部接口保持 `clock`、`reset`、`user_io[72:0]`。普通仿真使用逻辑引脚；顶层交付清单启用 `FRAME_CX55`：
 
 | 位置 | 工艺单元／行为 |
 | --- | --- |
@@ -66,12 +66,12 @@ SDC 默认时钟周期 10 ns、最大输入延迟 2 ns、最大输出延迟 1 ns
 
 Liberty、LEF、寄生参数及工艺角由团队后端维护，并与所用单元模型核对；这些物理和时序输入不加入用户配置或逻辑导出包。
 
-私有标准单元库统一使用 **0110 H7CH/H7CL/H7CR**，依赖名为 `cx55-h7c-0110`。三份原始 Verilog 位于 `integration/technology/cx55/models/`；来源和 SHA-256 记录在 provenance.json，原始文件保持不变。
+集成层标准单元库统一使用 **0110 H7CH/H7CL/H7CR**，依赖名为 `cx55-h7c-0110`。三份原始 Verilog 位于 `integration/technology/cx55/models/`；来源和 SHA-256 记录在 provenance.json，原始文件保持不变。
 
 该依赖配置 `"functional": true`。工具按语法树移除功能仿真视图中的 `specify` 时序块，解决该库部分 ifnone 时序路径与 pyslang 的兼容问题，保留单元名、端口、门级逻辑及 UDP。只有此显式选项允许忽略相应时序诊断，其他语法错误仍会报错。相同公共 UDP 只保留一次，同名不同内容则拒绝。生成的模型仅用于逻辑验证，不作时序签核。
 
 `simulation.f` 使用功能视图 `models/cx55-h7c-0110.sv`。此环境只做功能网表仿真；`models/original/` 用于来源核对，不加入仿真清单。交付前会核对全部原始单元／IO 模型的摘要，并确认配置中的实际功能库与记录的 0110 模型一致。模型中的隐式网络和 timing notifier 告警设置局限于库文件，用户 RTL／网表维持原检查规则。工艺回归覆盖 H7CL 触发器和 ICG，以及 H7CR/H7CH 组合单元，不宣称验证过全部库单元。
 
-未来更换工艺库时，在私有 libraries.json 中配置对应 Verilog 模型并使用不同依赖名；调整顶层工艺绑定和交付配置后重新验证。公开 User Kit 导出白名单不包含工艺模型、私有约束或本页。
+未来更换工艺库时，在 integration/libraries.json 中配置对应 Verilog 模型并使用不同依赖名；调整顶层工艺绑定和交付配置后重新验证。独立 User Kit 仓库不包含工艺模型、顶层约束或本页。
 
 reference 的 soc_pkg.sv 在导出时从当前 config/memory.yml 重新生成，写入交付包 reference/generated/，无需先运行仿真；普通 reference 仿真生成物位于 integration/reference/build/generated/。生成包不会写回源码目录。

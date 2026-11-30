@@ -2,7 +2,7 @@
 
 [English](../en/verification.md)
 
-用户流程为接入 MacroTop、仿真、导出 RTL，然后提交团队后端工具。私有层批量接收信号网表并生成 FrameTop。宏物理数据由团队后端流程直接用于顶层后端，框架不接收或关联物理视图。
+用户流程为接入 MacroTop、仿真、导出 RTL，然后提交团队后端工具。集成层批量接收信号网表并生成 FrameTop。宏物理数据由团队后端流程直接用于顶层后端，框架不接收或关联物理视图。
 
 | 验证范围 | 验收入口 |
 | --- | --- |
@@ -15,7 +15,7 @@
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
 | 开发者双语文档、提交内容检查 | docs-check、source-tree-check |
 
-用户只维护 macro.json，默认值无需重复填写。私有层只维护 assembly.json 的输入、槽位和可选视图；libraries.json 统一配置默认工艺库。make integrate 完成生成、lint 和宏测试；完整框架回归是维护入口。artifact.json、prepared.json、assembly.lock.json 与 tapeout.lock.json 均为自动产物。
+用户只维护 macro.json，默认值无需重复填写。集成层只维护 assembly.json 的输入、槽位和可选视图；libraries.json 统一配置默认工艺库。make integrate 完成生成、lint 和宏测试；完整框架回归是维护入口。artifact.json、prepared.json、assembly.lock.json 与 tapeout.lock.json 均为自动产物。
 
 提交前先暂存变更，再运行 `make source-tree-check`。此检查读取 Git 暂存区，拒绝生成目录、缓存、导出包、测试日志、本地环境及外部宏输入；使用 `git add -f` 加入的文件也会检查。固定启动镜像是测试输入，按精确路径允许提交。
 

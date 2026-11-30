@@ -2,7 +2,7 @@
 
 [中文说明](../cn/tapeout.md)
 
-This private flow exports logical inputs for the team's backend. Users still connect MacroTop, simulate with Verilator, and export RTL. Macro GDS, LEF, Lib, power, and layout data remain in the team backend and are not inputs to this framework.
+This integration flow exports logical inputs for the team's backend. Users still connect MacroTop, simulate with Verilator, and export RTL. Macro GDS, LEF, Lib, power, and layout data remain in the team backend and are not inputs to this framework.
 
 ## Commands
 
@@ -19,7 +19,7 @@ Existing handoff directories are never overwritten. `technology-test` requires I
 
 ## Bindings
 
-FrameTop keeps clock, reset, and user_io[72:0]. Ordinary simulation uses logical pins. The private handoff enables `FRAME_CX55`:
+FrameTop keeps clock, reset, and user_io[72:0]. Ordinary simulation uses logical pins. The top-level handoff enables `FRAME_CX55`:
 
 | Boundary | Binding |
 | --- | --- |
@@ -65,12 +65,12 @@ Team backend requirements:
 
 The team backend maintains Liberty, LEF, parasitic parameters, and process corners, and checks them against the selected cell models. These physical and timing inputs are excluded from user configuration and logical exports.
 
-The private standard-cell library is **0110 H7CH/H7CL/H7CR**, named `cx55-h7c-0110`. All three original files are stored in `integration/technology/cx55/models/`. provenance.json records their paths and SHA-256 hashes; the original files remain unchanged.
+The integration standard-cell library is **0110 H7CH/H7CL/H7CR**, named `cx55-h7c-0110`. All three original files are stored in `integration/technology/cx55/models/`. provenance.json records their paths and SHA-256 hashes; the original files remain unchanged.
 
 This dependency sets `"functional": true`. The tool removes specify timing blocks from the functional view using syntax nodes, resolving pyslang incompatibilities with some vendor ifnone timing paths while preserving cell names, ports, gate logic, and UDPs. Only this explicit option tolerates the corresponding timing diagnostic; other syntax errors still fail. Identical shared UDPs are coalesced and conflicting definitions fail. Generated functional models are for logical validation, not timing signoff.
 
 simulation.f uses `models/cx55-h7c-0110.sv`. This environment performs functional netlist simulation only; models/original/ is retained for provenance and excluded from simulation lists. Export verifies every original IO/cell model hash and checks that the configured functional library matches the recorded 0110 models. Library-local diagnostics cover implicit gate nets and timing notifiers without relaxing user RTL/netlist checks. Technology regression covers the H7CL flip-flop and ICG plus H7CR/H7CH combinational cells; it does not validate every library cell.
 
-For another library, configure the corresponding private Verilog dependency under a distinct name, update the frame binding/export configuration, and rerun validation. Public User Kit exports exclude process models, private constraints, and this document.
+For another library, configure the corresponding integration Verilog dependency under a distinct name, update the frame binding/export configuration, and rerun validation. The independent User Kit repository excludes process models, top-level constraints, and this document.
 
 The reference soc_pkg.sv is regenerated from the current config/memory.yml during export and written to reference/generated/ in the handoff, without requiring a prior simulation. Ordinary reference simulation writes it to integration/reference/build/generated/. Generated packages never overwrite source files.

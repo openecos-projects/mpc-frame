@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-本仓库面向框架开发者，负责批量接收宏的信号网表、验证接口、生成 FrameTop，并导出团队后端使用的 RTL 和 filelist。用户模板、宏导出工具、用户文档及文档站在独立的 mpc-user-kit 仓库维护。
+本仓库面向框架开发者，负责批量接收宏的信号网表、验证接口、生成 FrameTop，并导出团队后端使用的 RTL 和 filelist。主仓库保持 Public。用户模板、宏导出工具和用户文档在独立的 [mpc-user-kit 仓库](https://github.com/openecos-projects/mpc-user-kit) 维护，接入说明见[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。
 
 ```sh
 make setup

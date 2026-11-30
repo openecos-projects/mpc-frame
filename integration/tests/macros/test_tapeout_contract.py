@@ -83,12 +83,14 @@ endmodule
             emit(parse_text('module vendor_cell; endmodule\nmodule vendor_cell; endmodule'), {}, allow_udp=True)
 
     def test_existing_handoff_is_never_overwritten(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temp:
-            output = Path(temp)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / 'dist/handoff'
+            output.mkdir(parents=True)
             marker = output / 'do-not-overwrite'
             marker.write_text('existing handoff')
             with self.assertRaisesRegex(MacroError, 'already exists'):
-                export(ROOT, ROOT / 'integration/assembly.json', output, {})
+                export(root, root / 'assembly.json', output, {})
             self.assertEqual(marker.read_text(), 'existing handoff')
 
 
@@ -98,7 +100,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
         cls.available = libraries(ROOT, ROOT / 'integration/libraries.json')
 
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=ROOT / 'build')
+        self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         shutil.copytree(ROOT / 'integration/technology', self.root / 'integration/technology')

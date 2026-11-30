@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clean private build trees and Python caches while keeping inputs and releases."""
+"""Clean integration build trees and Python caches while keeping inputs and releases."""
 from __future__ import annotations
 
 import argparse
