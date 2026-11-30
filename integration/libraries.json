@@ -1,0 +1,12 @@
+{
+  "default_dependencies": ["cx55-h7c-0110"],
+  "libraries": [{
+    "name": "cx55-h7c-0110",
+    "sources": [
+      "integration/technology/cx55/models/ics55_LLSC_H7CH_0110.v",
+      "integration/technology/cx55/models/ics55_LLSC_H7CL_0110.v",
+      "integration/technology/cx55/models/ics55_LLSC_H7CR_0110.v"
+    ],
+    "functional": true
+  }]
+}

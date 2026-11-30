@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""Private macro integration from one explicit assembly plan."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "user-kit/scripts"))
+from macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
+                            namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
+from macro_package import seal, unpack, verify
+from svtools import declarations, emit, interface, library_texts, netlist_text, parse_text
+from macro import run, simulate
+
+SHA = re.compile(r"[0-9a-f]{64}\Z")
+
+
+class LibrarySet(dict):
+    """Normalized models plus the technology defaults for new macro entries."""
+    def __init__(self, defaults=()):
+        super().__init__()
+        self.defaults = tuple(defaults)
+
+
+def libraries(root: Path, config: Path) -> LibrarySet:
+    raw = read_json(config)
+    fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
+    if not isinstance(raw["libraries"], list):
+        raise MacroError("libraries must be a list")
+    defaults = raw.get("default_dependencies", [])
+    if (not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults)
+            or len(set(defaults)) != len(defaults)):
+        raise MacroError("default_dependencies must be a list of unique library names")
+    result = LibrarySet(defaults)
+    for item in raw["libraries"]:
+        fields(item, {"name", "sources", "include_dirs", "defines", "functional"}, {"name", "sources"}, "library")
+        name = item["name"]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in result:
+            raise MacroError("invalid or duplicate library name")
+        group = source_group(root, {k: v for k, v in item.items() if k not in {"name", "functional"}}, name)
+        text = library_texts(root, [{"name": name, "functional": item.get("functional", False), **group}])[0][1]
+        import hashlib
+        result[name] = (hashlib.sha256(text.encode()).hexdigest(), text)
+    if any(name not in result for name in defaults):
+        raise MacroError("default_dependencies references an unconfigured library")
+    return result
+
+
+def validate(directory: Path, available: dict) -> tuple[dict, dict]:
+    meta = verify(directory)
+    selected = {}
+    for dependency in meta["dependencies"]:
+        name = dependency["name"]
+        if name not in available or available[name][0] != dependency["sha256"]:
+            raise MacroError(f"missing or mismatched external library: {name}")
+        selected[name] = available[name]
+    texts = [item[1] for item in selected.values()]
+    for view, relative in meta["views"].items():
+        text = child(directory, relative).read_text(encoding="utf-8")
+        own = declarations(parse_text(text))
+        if meta['format'] == 2 and any(not valid_owned_name(meta, name) for name in own):
+            raise MacroError(f"{view} contains definitions outside its frozen UID namespace")
+        if meta["cell"] not in own:
+            raise MacroError(f"{view} does not define the declared macro cell")
+        interface(text, meta["cell"], texts)
+    return meta, selected
+
+
+def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) -> dict:
+    """Accept signal netlists directly; an RTL export supplies optional tests/fallback."""
+    allowed = {"slot", "uid", "describe", "cell", "netlist", "dependencies", "rtl_export", "view"}
+    fields(entry, allowed, {"slot"}, "assembly macro")
+    if "netlist" not in entry and "rtl_export" not in entry:
+        raise MacroError("assembly macro requires netlist or rtl_export")
+    if not isinstance(entry.get("describe", ""), str):
+        raise MacroError("assembly describe must be a string")
+    extra = entry.get("dependencies", [])
+    if (not isinstance(extra, list) or any(not isinstance(name, str) for name in extra)
+            or len(set(extra)) != len(extra) or any(name not in available for name in extra)):
+        raise MacroError("assembly dependencies must be unique configured library names")
+    names = set(getattr(available, "defaults", ())) | set(extra)
+    staging.mkdir(parents=True)
+    if "rtl_export" in entry:
+        with tempfile.TemporaryDirectory(prefix=".rtl-source-", dir=staging.parent) as temp:
+            export = Path(temp) / "export"
+            metadata = unpack(child(source_root, entry["rtl_export"]), export)
+            if metadata["kind"] != "rtl-export":
+                raise MacroError("rtl_export must reference a User Kit RTL export")
+            for key in ("uid", "cell"):
+                if key in entry and entry[key] != metadata[key]:
+                    raise MacroError(f"assembly {key} does not match the RTL export")
+            for dep in metadata["dependencies"]:
+                if dep["name"] not in available or dep["sha256"] != available[dep["name"]][0]:
+                    raise MacroError(f"missing or mismatched external library: {dep['name']}")
+                names.add(dep["name"])
+            # Integration owns only logical views and tests, not the user's source tree.
+            shutil.copytree(export / "rtl", staging / "rtl")
+            shutil.copytree(export / "tests", staging / "tests")
+    else:
+        fields(entry, allowed, {"slot", "uid", "cell", "netlist"}, "assembly macro")
+        metadata = {"uid": entry["uid"], "cell": entry["cell"],
+                    "interface": INTERFACE, "views": {}, "rtl_sha256": None, "tests": []}
+    if (not isinstance(metadata["uid"], str) or not UID.fullmatch(metadata["uid"])
+            or not isinstance(metadata["cell"], str) or not IDENTIFIER.fullmatch(metadata["cell"])):
+        raise MacroError("assembly requires a valid UID and the actual macro cell name")
+    views = dict(metadata["views"])
+    if "netlist" in entry:
+        group = entry["netlist"]
+        if isinstance(group, str):
+            group = {"sources": [group]}
+        group = source_group(source_root, group, "assembly netlist")
+        text = netlist_text(source_root, group, metadata["cell"],
+                            [available[name][1] for name in sorted(names)])
+        (staging / "netlist").mkdir()
+        (staging / "netlist/design.v").write_text(text, encoding="utf-8")
+        views["netlist"] = "netlist/design.v"
+    meta = seal(staging, {
+        **{key: metadata[key] for key in ("uid", "cell", "interface", "rtl_sha256", "tests")},
+        "describe": entry.get("describe", metadata.get("describe", "")),
+        "format": ARTIFACT_FORMAT, "kind": "netlist-import" if "netlist" in views else "rtl-export",
+        "views": views,
+        "dependencies": [{"name": name, "sha256": available[name][0]} for name in sorted(names)],
+    })
+    validate(staging, available)
+    return meta
+
+
+def assembly(root: Path, manifest: Path, available: dict) -> tuple[dict, list, dict]:
+    """Resolve the one human-owned assembly plan without ever rewriting it."""
+    manifest = manifest.resolve()
+    config = read_json(manifest)
+    fields(config, {"format", "reference", "macros"}, {"macros"}, "assembly")
+    config.setdefault("format", 1)
+    config.setdefault("reference", True)
+    if (type(config["format"]) is not int or config["format"] != 1
+            or type(config["reference"]) is not bool or not isinstance(config["macros"], list)):
+        raise MacroError("invalid assembly format, reference or macros")
+    slots = set()
+    for entry in config["macros"]:
+        if (not isinstance(entry, dict) or type(entry.get("slot")) is not int
+                or not 1 <= entry["slot"] <= 127 or entry["slot"] in slots):
+            raise MacroError("assembly slots must be unique integers in 1..127")
+        if entry.get("view", "netlist" if "netlist" in entry else "rtl") not in ("rtl", "netlist"):
+            raise MacroError("assembly view must be rtl or netlist")
+        slots.add(entry["slot"])
+    store = root / "build/macros"
+    store.mkdir(parents=True, exist_ok=True)
+    result = {"format": 1, "reference": config["reference"], "slots": []}
+    cache = {}
+    with tempfile.TemporaryDirectory(prefix=".batch-", dir=store) as temp:
+        pending = []
+        for entry in config["macros"]:
+            key = object_digest({k: v for k, v in entry.items() if k not in {"slot", "view"}})
+            if key not in cache:
+                staging = Path(temp) / str(entry["slot"])
+                cache[key] = stage_macro(manifest.parent, entry, staging, available)
+                pending.append((staging, cache[key]))
+            meta = cache[key]
+            identifier = meta["content_sha256"]
+            result["slots"].append({"slot": entry["slot"], "artifact": identifier,
+                                    "view": entry.get("view", "netlist" if "netlist" in entry else "rtl")})
+        result["slots"].sort(key=lambda item: item["slot"])
+        for staging, meta in pending:
+            target = store / meta["content_sha256"]
+            if target.exists():
+                if verify(target) != meta:
+                    raise MacroError("existing artifact differs from incoming content")
+            else:
+                staging.rename(target)
+        resolved = validate_assembly(root, result, available)
+    return resolved
+
+
+def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, list, dict]:
+    fields(config, {"format", "reference", "slots"}, {"format", "reference", "slots"}, "assembly")
+    if type(config["format"]) is not int or config["format"] != 1 or type(config["reference"]) is not bool:
+        raise MacroError("unsupported assembly format or invalid reference flag")
+    if not isinstance(config["slots"], list):
+        raise MacroError("slots must be a list")
+    occupied, revisions, used, entries, validated = set(), {}, {}, [], {}
+    for entry in config["slots"]:
+        fields(entry, {"slot", "artifact", "view"}, {"slot", "artifact", "view"}, "slot")
+        slot, identifier, view = entry["slot"], entry["artifact"], entry["view"]
+        if type(slot) is not int or not 1 <= slot <= 127 or slot in occupied:
+            raise MacroError("slots must be unique integers in 1..127; slot 0 is reserved")
+        if not isinstance(identifier, str) or not SHA.fullmatch(identifier):
+            raise MacroError("artifact must be its full content SHA-256")
+        if not isinstance(view, str) or view not in {"rtl", "netlist"}:
+            raise MacroError("slot view must be rtl or netlist")
+        directory = child(root, f"build/macros/{identifier}", directory=True)
+        if identifier not in validated:
+            validated[identifier] = validate(directory, available)
+        meta, deps = validated[identifier]
+        if meta["content_sha256"] != identifier:
+            raise MacroError("artifact directory does not match its content digest")
+        if view not in meta["views"]:
+            raise MacroError(f"slot {slot}: requested {view} view is absent")
+        revision = (identifier, view)
+        if meta["uid"] in revisions and revisions[meta["uid"]] != revision:
+            raise MacroError("one assembly cannot mix revisions or views of the same macro UID")
+        revisions[meta["uid"]] = revision
+        occupied.add(slot)
+        used.update(deps)
+        entries.append({**entry, "cell": meta["cell"], "uid": meta["uid"], "metadata": meta,
+                        "directory": directory})
+    # External libraries share one namespace; duplicate definitions are never silently overridden.
+    names = set()
+    for _, text in used.values():
+        declared = set(declarations(parse_text(text), allow_udp=True))
+        if names & declared:
+            raise MacroError(f"duplicate external library definitions: {sorted(names & declared)}")
+        names.update(declared)
+    check_assembly_names(entries, names, [text for _, text in used.values()])
+    return config, sorted(entries, key=lambda entry: entry["slot"]), used
+
+
+FRAME_NAMES = {"FrameTop", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
+               "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"}
+
+
+def assembly_text(entry: dict) -> str:
+    """Isolate only internal RTL definitions in a private build copy.
+
+    Hard-macro views and every macro top retain the backend's actual cell names.
+    """
+    text = (entry['directory'] / entry['metadata']['views'][entry['view']]).read_text()
+    if entry['view'] != 'rtl':
+        return text
+    tree = parse_text(text)
+    renames = {name: owned_name(namespace(entry), name) for name in declarations(tree)
+               if name != entry['cell']}
+    if len(set(renames.values())) != len(renames) or entry['cell'] in renames.values():
+        raise MacroError('internal RTL name collision; rename the conflicting source definition')
+    return emit(tree, renames)
+
+
+def check_assembly_names(entries: list[dict], external_names: set[str], library_models: list[str]) -> None:
+    if FRAME_NAMES & external_names:
+        raise MacroError(f'frame/library definition collision: {sorted(FRAME_NAMES & external_names)}')
+    owners = {name: 'frame or external library' for name in FRAME_NAMES | external_names}
+    seen = set()
+    for entry in entries:
+        if entry['artifact'] in seen:
+            continue
+        seen.add(entry['artifact'])
+        text = assembly_text(entry)
+        for name in declarations(parse_text(text)):
+            if name in owners:
+                raise MacroError(f"definition collision: {name} in slot {entry['slot']} and {owners[name]}; "
+                                 "assign distinct macro tops before backend; flatten or resolve remaining netlist hierarchy")
+            owners[name] = f"slot {entry['slot']}"
+        if entry['view'] == 'rtl':
+            interface(text, entry['cell'], library_models)
+
+
+def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None) -> tuple:
+    if output.is_symlink():
+        raise MacroError("assembly output must not be a symlink")
+    output = output.resolve()
+    build = (root / "build").resolve()
+    if output == build or not output.is_relative_to(build):
+        raise MacroError("assembly output must be a child of build/")
+    store = (build / 'macros').resolve()
+    if output == store or output.is_relative_to(store) or store.is_relative_to(output):
+        raise MacroError('assembly output must not overlap the macro artifact store')
+    if manifest.resolve().is_relative_to(output):
+        raise MacroError('assembly output must not contain its input configuration')
+    if output.exists() and (not output.is_dir()
+                            or (any(output.iterdir()) and not (output / 'assembly.lock.json').is_file())):
+        raise MacroError('assembly output contains files not owned by assembly generation')
+    resolved = resolved if resolved is not None else assembly(root, manifest, available)
+    config, entries, used = resolved
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".assembly-", dir=output.parent) as temp:
+        staging = Path(temp)
+        occupied = {entry["slot"] for entry in entries}
+        if config["reference"]:
+            occupied.add(0)
+        mask = sum(1 << slot for slot in occupied)
+        lines = ["// Generated private assembly; macro instances are direct children of FrameTop.",
+                 f"localparam logic [DESIGN_COUNT-1:0] DESIGN_PRESENT = 128'h{mask:032x};",
+                 "assign design_present = DESIGN_PRESENT;"]
+        if config["reference"]:
+            lines += ["ReferenceDesign0 u_reference (.clock(design_clock[0]), .reset(design_reset[0]),",
+                      "  .io_in(payload_in), .io_out(designs_io_out[0]), .io_oe(designs_io_oe[0]));"]
+        for entry in entries:
+            slot = entry["slot"]
+            lines += [f"{entry['cell']} u_macro_{slot} (.clock(design_clock[{slot}]), .reset(design_reset[{slot}]),",
+                      f"  .io_in(payload_in), .io_out(designs_io_out[{slot}]), .io_oe(designs_io_oe[{slot}]));"]
+        for slot in range(128):
+            if slot not in occupied:
+                lines += [f"assign designs_io_out[{slot}] = '0; assign designs_io_oe[{slot}] = '0;"]
+        (staging / "FrameMacroInstances.svh").write_text("\n".join(lines) + "\n")
+        def relative(path):
+            value = Path(os.path.relpath(path, output)).as_posix()
+            if any(ch.isspace() for ch in value):
+                raise MacroError("assembly paths cannot contain whitespace")
+            return value
+        common = ["+incdir+."] + [relative(root / name) for name in (
+            "integration/rtl/FrameClockGate.sv", "integration/rtl/FrameDesignControl.sv", "integration/rtl/DesignIoMux.sv")]
+        if config["reference"]:
+            common.append(relative(root / "integration/rtl/ReferenceDesign0.sv"))
+        sim, synth = list(common), list(common)
+        for index, (_, text) in enumerate(sorted(used.values())):
+            name = f"library-{index}.sv"
+            (staging / name).write_text(text)
+            sim.append(name)
+        # Gate netlists are simulation/link views. Synthesis sees preserved hard-macro blackboxes.
+        seen = set()
+        for entry in entries:
+            key = entry["artifact"]
+            if key in seen:
+                continue
+            seen.add(key)
+            path = entry["directory"] / entry["metadata"]["views"][entry["view"]]
+            if entry["view"] == "rtl":
+                name = f"rtl-{entry['uid']}.sv"
+                (staging / name).write_text(assembly_text(entry))
+                sim.append(name)
+                synth.append(name)
+            else:
+                sim.append(relative(path))
+                name = f"blackbox-{entry['uid']}.sv"
+                (staging / name).write_text(f"(* blackbox *) module {entry['cell']} (\n"
+                    "input wire clock, reset, input wire [65:0] io_in,\n"
+                    "output wire [65:0] io_out, io_oe); endmodule\n")
+                synth.append(name)
+        for name, sources in (("simulation.f", sim), ("synthesis.f", synth)):
+            (staging / name).write_text("\n".join(sources + [relative(root / "integration/rtl/FrameTop.sv")]) + "\n")
+        write_json(staging / "assembly.lock.json", {
+            "format": 1, "reference": config["reference"],
+            "libraries": {name: sha for name, (sha, _) in used.items()},
+            "slots": [{k: v for k, v in entry.items() if k not in {"directory", "metadata"}} | {
+                "views": {view: str((entry["directory"] / path).relative_to(root))
+                          for view, path in entry["metadata"]["views"].items()}} for entry in entries],
+        })
+        # All validation succeeds before replacing previous generated inputs.
+        with output.with_name(output.name + ".lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            expected_files = {path.name for path in staging.iterdir()}
+            actual_files = {path.name for path in output.iterdir()
+                            if path.suffix in {".sv", ".svh", ".f", ".json"}} if output.is_dir() else set()
+            if (expected_files == actual_files
+                    and all((output / name).is_file()
+                            and (output / name).read_bytes() == (staging / name).read_bytes()
+                            for name in expected_files)):
+                print(f"Assembly unchanged: {output}")
+                return resolved
+            previous = output.with_name(output.name + ".previous")
+            if previous.exists():
+                raise MacroError(f"stale generation backup requires inspection: {previous}")
+            if output.exists():
+                output.rename(previous)
+            try:
+                staging.rename(output)
+            except BaseException:
+                if previous.exists():
+                    previous.rename(output)
+                raise
+            shutil.rmtree(previous, ignore_errors=True)
+    print(f"Generated {len(entries)} macro slots: {output}")
+    return resolved
+
+
+def verify_tests(root: Path, identifier: str, available: dict, verilator: str, timeout: int) -> bool:
+    if not SHA.fullmatch(identifier):
+        raise MacroError("artifact must be a full SHA-256")
+    directory = child(root, f"build/macros/{identifier}", directory=True)
+    meta, selected = validate(directory, available)
+    if not meta["tests"]:
+        print(f"STRUCTURAL CHECK ONLY: {identifier}; no boundary tests supplied")
+        return False
+    prepared = root / "build/macro-tests" / identifier / "prepared"
+    prepared.mkdir(parents=True, exist_ok=True)
+    deps = []
+    for index, (name, (sha, text)) in enumerate(sorted(selected.items())):
+        path = prepared / f"library-{index}.sv"
+        path.write_text(text)
+        deps.append({"name": name, "sha256": sha, "local_source": str(path)})
+    for test in meta["tests"]:
+        shutil.copy2(directory / test["source"], prepared / f"test-{test['name']}.sv")
+    state = {**meta, "dependencies": deps}
+    for view, path in meta["views"].items():
+        shutil.copy2(directory / path, prepared / ("design.sv" if view == "rtl" else "netlist.sv"))
+        simulate(prepared.parent, state, prepared, verilator=verilator, timeout=timeout, view=view)
+    return True
+
+
+def verify_assembly_tests(root: Path, manifest: Path, available: dict, verilator: str, timeout: int,
+                          *, resolved=None) -> None:
+    _, entries, _ = resolved if resolved is not None else assembly(root, manifest, available)
+    identifiers = dict.fromkeys(entry["artifact"] for entry in entries)
+    tested = sum(bool(verify_tests(root, identifier, available, verilator, timeout)) for identifier in identifiers)
+    print(f"Assembly validation: {tested} tested artifacts; {len(identifiers) - tested} structural checks only")
+
+
+def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int) -> None:
+    resolved = generate(root, manifest, output, available)
+    run([verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
+         '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME',
+         '--top-module', 'FrameTop', '-F', str(output.resolve() / 'simulation.f')],
+        root, output / 'lint.log', timeout)
+    verify_assembly_tests(root, manifest, available, verilator, timeout, resolved=resolved)
+    print(f'INTEGRATION PASS: {output}')
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--libraries", type=Path)
+    sub = parser.add_subparsers(dest="command", required=True)
+    gen = sub.add_parser("generate")
+    gen.add_argument("--assembly", type=Path)
+    gen.add_argument("--output", type=Path)
+    combined = sub.add_parser("integrate")
+    combined.add_argument("--assembly", type=Path)
+    combined.add_argument("--output", type=Path)
+    combined.add_argument("--verilator", default="verilator")
+    combined.add_argument("--timeout", type=int, default=180)
+    test = sub.add_parser("test")
+    test.add_argument("artifact")
+    test.add_argument("--verilator", default="verilator")
+    test.add_argument("--timeout", type=int, default=180)
+    selected = sub.add_parser("test-assembly")
+    selected.add_argument("--assembly", type=Path)
+    selected.add_argument("--verilator", default="verilator")
+    selected.add_argument("--timeout", type=int, default=180)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    try:
+        available = libraries(root, args.libraries or root / "integration/libraries.json")
+        if args.command == "generate":
+            generate(root, args.assembly or root / "integration/assembly.json",
+                     args.output or root / "build/assembly", available)
+        else:
+            if args.timeout <= 0:
+                raise MacroError("timeout must be positive")
+            if args.command == "integrate":
+                integrate(root, args.assembly or root / "integration/assembly.json",
+                          args.output or root / "build/assembly", available, args.verilator, args.timeout)
+            elif args.command == "test":
+                verify_tests(root, args.artifact, available, args.verilator, args.timeout)
+            else:
+                verify_assembly_tests(root, args.assembly or root / "integration/assembly.json",
+                                      available, args.verilator, args.timeout)
+    except (MacroError, OSError, tarfile.TarError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

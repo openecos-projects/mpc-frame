@@ -1,0 +1,10 @@
+{
+  "reference": true,
+  "macros": [
+    {
+      "slot": 1,
+      "netlist": "incoming/macro.v",
+      "rtl_export": "exports/macro.tar"
+    }
+  ]
+}

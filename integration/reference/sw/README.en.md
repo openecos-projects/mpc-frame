@@ -1,0 +1,32 @@
+# Reference firmware
+
+[中文说明](README.md)
+
+`sw/ecos/` contains the reference BSP, UART/GPIO drivers, and hello, uart_poll, gpio, and psram programs. Builds use repository sources and a RISC-V toolchain without an external SDK.
+
+## Build
+
+Run from the main repository root:
+
+```sh
+make -C integration/reference/sw info
+make -C integration/reference/sw list
+make -C integration/reference/sw APP=hello CROSS_COMPILE=riscv64-unknown-elf-
+```
+
+The default ISA is `-march=rv32im -mabi=ilp32`. `sw/ecos.mk` configures tools; `sw/Makefile` selects the app, drivers, startup code, and linker script. LINK_TARGET accepts xip or mem and defaults to xip.
+
+`sw/ecos/board.h` defines board addresses. `sw/ecos/start.S` and `sw/ecos/sections.lds` provide shared startup and linking code, which an application can override with files of the same name.
+
+## Outputs and regression
+
+Generated ELF, BIN, disassembly, map, and configuration headers go to `integration/reference/build/sw/mpc-soc/<app>/`. Simulation consumes raw .bin files, not ELF containers.
+
+Root `make reference-test` reads `integration/reference/tests.json`. boot and uart use fixed inputs in sw/bootrom; gpio and psram build firmware before simulation. tests.json is the single test manifest, with no per-image test lists.
+
+```sh
+make reference-test REFERENCE_TEST=psram
+make reference-sim REFERENCE_IMAGE="$(pwd)/integration/reference/build/sw/mpc-soc/hello/hello.bin"
+```
+
+Use an absolute path for custom REFERENCE_IMAGE values. See the [PSRAM test](../docs/testcase-psram.en.md).

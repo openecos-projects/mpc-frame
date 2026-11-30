@@ -1,0 +1,25 @@
+{
+  "files": {
+    "models/icsIOA_N55_3P3.v": {
+      "source": "/nfs/share/home/liuhanzhang/frame-rtl-export/rtl/icsIOA_N55_3P3.v",
+      "sha256": "4f42f3b9ebfe9a424b6bdb3128c28b6eed5976f27d96cbf9dd7b156941635b8f"
+    },
+    "models/ics55_LLSC_H7CH_0110.v": {
+      "source": "/nfs/share/sujinlun/project/0907cl1/lib/verilog_update_s55_compat/ics55_LLSC_H7CH_0110.v",
+      "sha256": "e365386ce648beec2bfa4e3faefe63daf7506ca49c91e48711ac875d8eb561b6",
+      "version": "0110"
+    },
+    "models/ics55_LLSC_H7CL_0110.v": {
+      "source": "/nfs/share/sujinlun/project/0907cl1/lib/verilog_update_s55_compat/ics55_LLSC_H7CL_0110.v",
+      "sha256": "e6076f70cc19ea3692422d814bf0b4dc310969009a87f5d66605bb146d275815",
+      "version": "0110"
+    },
+    "models/ics55_LLSC_H7CR_0110.v": {
+      "source": "/nfs/share/sujinlun/project/0907cl1/lib/verilog_update_s55_compat/ics55_LLSC_H7CR_0110.v",
+      "sha256": "b136f28ce820f53d90cf3ac40a03b63a991a96604cddbcca1621edf492dbfc17",
+      "version": "0110"
+    }
+  },
+  "standard_cell_version": "0110",
+  "note": "Original CX55 0110 H7CH/H7CL/H7CR simulation models. Framework functional views omit specify timing blocks; original files remain unchanged."
+}

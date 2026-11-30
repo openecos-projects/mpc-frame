@@ -1,0 +1,22 @@
+# 验证流程
+
+[English](../en/verification.md)
+
+用户流程为接入 MacroTop、仿真、导出 RTL，然后提交团队后端工具。私有层批量接收信号网表并生成 FrameTop。宏物理数据由团队后端流程直接用于顶层后端，框架不接收或关联物理视图。
+
+| 验证范围 | 验收入口 |
+| --- | --- |
+| 固定五端口、名称隔离、参数限制、UTF-8 与库路径稳定性 | manifest-test |
+| 独立 Kit 初始化、仿真、波形、RTL 导出 | macro-e2e-test |
+| 网表独立测试、单配置接入、输入校验失败保留生成物 | manifest-test、macro-e2e-test |
+| 原 RTL 可选复用、无测试时明确仅结构检查 | manifest-test、integrate |
+| 两用户同名模块、稀疏槽位、全部 127 用户槽位 | macro-e2e-test |
+| interface 端口隔离、发布回滚、目录保护、并发与中断恢复 | manifest-test、macro-e2e-test |
+| 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
+| 公开文件隔离、双语文档与站点 | export-user-kit、docs-site-check |
+
+用户只维护 macro.json，默认值无需重复填写。私有层只维护 assembly.json 的输入、槽位和可选视图；libraries.json 统一配置默认工艺库。make integrate 完成生成、lint 和宏测试；完整框架回归是维护入口。artifact.json、prepared.json、assembly.lock.json 与 tapeout.lock.json 均为自动产物。
+
+提交前先暂存变更，再运行 `make source-tree-check`。此检查读取 Git 暂存区，拒绝生成目录、缓存、导出包、测试日志、本地环境及外部宏输入；使用 `git add -f` 加入的文件也会检查。固定启动镜像是测试输入，按精确路径允许提交。
+
+本地与 CI 的工具基线为 Python 3.12、pyslang 12.2.0 和 Verilator 5.050。回归日志写入 build/logs/ 和 build/reference-logs/，需要长期保存时归档到仓库外。

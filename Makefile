@@ -1,4 +1,3 @@
 .DEFAULT_GOAL := help
-
-include mk/common.mk
-include mk/user.mk
+include integration/mk/common.mk
+include integration/mk/targets.mk

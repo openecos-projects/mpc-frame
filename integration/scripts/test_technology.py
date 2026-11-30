@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Exercise real CX55 models, netlist integration, and a relocated logical handoff."""
+from pathlib import Path
+import argparse
+import os
+import shutil
+import sys
+
+from export_tapeout import export
+from integrate import generate, libraries
+from macro import run
+from macro_contract import cell_name, write_json
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--verilator', default='verilator')
+    args = parser.parse_args()
+    work = ROOT / 'build/technology-test'
+    shutil.rmtree(work, ignore_errors=True)
+    private = work / 'private'
+    private.mkdir(parents=True)
+    for path in ('integration/rtl', 'integration/technology', 'integration/reference/hw',
+                 'integration/reference/scripts', 'integration/reference/config'):
+        shutil.copytree(ROOT / path, private / path)
+    shutil.copy2(ROOT / 'integration/libraries.json', private / 'libraries.json')
+    available = libraries(private, private / 'libraries.json')
+    uid = 'c' * 32
+    cell = cell_name({'uid': uid, 'top': 'MacroTop'})
+    (private / 'macro.v').write_text(f'''module {cell}(
+input wire clock, reset, input wire [65:0] io_in, output wire [65:0] io_out, io_oe);
+DFFRQX1H7L u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
+INVX1H7R u_inv (.A(io_in[9]), .Y(io_out[1]));
+INVX1H7H u_inv_h (.A(io_in[9]), .Y(io_out[2]));
+assign io_out[65:3] = 0;
+assign io_oe = reset ? 66'b0 : 66'h7;
+endmodule
+''')
+    entry = {'uid': uid, 'cell': cell, 'netlist': 'macro.v'}
+    manifest = private / 'assembly.json'
+    write_json(manifest, {'reference': False,
+               'macros': [{'slot': slot, **entry} for slot in (1, 127)]})
+    generated = private / 'build/assembly'
+    generate(private, manifest, generated, available)
+    run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
+         '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME',
+         '--top-module', 'FrameTop', '-F', str(generated / 'simulation.f')],
+        private, work / 'macro-assembly-lint.log', 180)
+    package = export(private, manifest, private / 'build/handoff', available)
+    relocated = work / 'relocated'
+    shutil.copytree(package, relocated)
+    reference_manifest = private / 'reference.json'
+    write_json(reference_manifest, {'reference': True, 'macros': []})
+    # Export must regenerate the package from configuration without a prior simulation.
+    memory = private / 'integration/reference/config/memory.yml'
+    memory.write_text(memory.read_text().replace('0x30000000', '0x31000000'))
+    reference_package = export(private, reference_manifest, private / 'dist/reference-handoff', available)
+    generated_package = reference_package / 'reference/generated/soc_pkg.sv'
+    assert "32'h3100_0000" in generated_package.read_text()
+    assert not (private / 'integration/reference/hw/include/soc_pkg.sv').exists()
+    reference_relocated = work / 'reference-relocated'
+    shutil.copytree(reference_package, reference_relocated)
+    # No input source path should be needed after export.
+    shutil.rmtree(private / 'integration')
+    tb = ROOT / 'integration/tests/technology/FrameTechnologyTb.sv'
+    iverilog = os.environ.get('IVERILOG') or shutil.which('iverilog')
+    if iverilog:
+        iverilog = shutil.which(iverilog) or str(Path(iverilog).resolve())
+    local = ROOT / '.tools/iverilog/usr'
+    compiler = [iverilog] if iverilog else [str(local / 'bin/iverilog'), '-B', str(local / 'lib/x86_64-linux-gnu/ivl')]
+    vvp = os.environ.get('VVP') or shutil.which('vvp') or str(local / 'bin/vvp')
+    if not Path(compiler[0]).is_file():
+        raise SystemExit('Icarus Verilog is required for real UDP/MOS cell models; install iverilog or set IVERILOG/VVP.')
+    run([*compiler, '-g2012', '-s', 'FrameTechnologyTb', '-o', str(work / 'sim.vvp'),
+         '-f', 'simulation.f', str(tb)], relocated, work / 'compile.log', 180)
+    run([vvp, str(work / 'sim.vvp')], relocated, work / 'run.log', 60)
+    # Structural checks use exact cell port declarations, never substitute logic.
+    run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
+         '-Wno-fatal', '--top-module', 'FrameTop', '-F', 'elaboration.f'],
+        relocated, work / 'elaboration.log', 180)
+    run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
+         '-Wno-fatal', '--top-module', 'FrameTop', '-F', 'elaboration.f'],
+        reference_relocated, work / 'reference-elaboration.log', 180)
+    print('CX55 TECHNOLOGY AND RELOCATED EXPORT PASS')
+
+
+if __name__ == '__main__':
+    main()

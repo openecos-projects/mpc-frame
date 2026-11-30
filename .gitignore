@@ -1,28 +1,17 @@
-# Repository whitelist: ignore every root entry unless explicitly admitted.
-/*
+# Rebuildable outputs and local tool installations.
+build/
+dist/
+.tools
+.venv
+/user-kit/macro.json
+# External macro inputs live in internal artifact storage, not source control.
+/integration/incoming/
+/integration/exports/
+# Legacy cache location; current tools use build/macros/.
+/integration/macros/
 
-!/.gitignore
-!/.github/
-!/LICENSE
-!/Makefile
-!/Makefile.dev
-!/README.md
-!/README.en.md
-!/FrameTop.sv
-!/dev/
-!/docs/
-!/designs/
-!/mk/
-!/rtl/
-!/scripts/
-!/spec/
-
-# QA notes are local discussion records and are not repository deliverables.
-/docs/*-qa.md
-/docs/qa/
-
-# Generated artifacts inside admitted source trees.
 **/__pycache__/
+**/.mpc-workspace.lock
 **/*.pyc
 **/*.o
 **/*.log
@@ -30,6 +19,31 @@
 **/*.fst
 **/*.fsdb
 **/obj_dir/
-/dev/site/node_modules/
-/dev/site/.vitepress/cache/
-/dev/site/.vitepress/dist/
+**/obj_dir_*/
+**/node_modules
+**/.vitepress/cache/
+**/.vitepress/dist/
+**/docs/qa/
+**/docs/*-qa.md
+
+# Local caches, reports, and editor backups.
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.codex/
+.agents/
+*.elf
+*.dump
+*.map
+*.vvp
+*.rpt
+*.spef
+*.sdf
+*.odb
+*.tmp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo

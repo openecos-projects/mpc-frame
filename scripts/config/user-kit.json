@@ -1,0 +1,25 @@
+{
+  "files": [
+    ".gitignore",
+    "Makefile",
+    "README.md",
+    "README.en.md",
+    "requirements.txt",
+    "macro.json.in",
+    "rtl/MacroTop.sv",
+    "tests/MacroTb.sv",
+    "scripts/macro.py",
+    "scripts/macro_contract.py",
+    "scripts/macro_package.py",
+    "scripts/svtools.py",
+    "scripts/clean.py"
+  ],
+  "pages": [
+    "index.md",
+    "user-kit.md",
+    "user-guide.md",
+    "macro-interface.md",
+    "macro-export.md",
+    "simulation-regression.md"
+  ]
+}

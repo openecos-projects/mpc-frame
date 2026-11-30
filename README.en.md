@@ -1,50 +1,42 @@
-# mpc-frame
+# mpc-frame private integration workspace
 
 [中文说明](README.md)
 
-`mpc-frame` connects independent RTL designs to `FrameTop` through a uniform
-66-bit bidirectional payload interface. The supported tool baseline is
-Verilator 5.050.
-
-## User workflow
+This repository maintains chip-level integration of multiple macros. Users receive a separately exported **User Kit**, connect and simulate their design, and export RTL for the team's backend tools. The private layer imports macro signal netlists in batches and generates FrameTop. Physical data stays in the team's top-level backend flow, outside this framework.
 
 ```sh
-make doctor
-make create NAME=counter32
-make check DESIGN=designs/counter32
-make trace DESIGN=designs/counter32
-make wave DESIGN=designs/counter32
+make setup
+make export-user-kit
+# Edit integration/assembly.json.
+make integrate
+make tapeout-export
 ```
 
-Users only edit the generated `designs/<name>/rtl/` and
-`designs/<name>/tests/` directories. Follow the
-[user design integration guide](docs/en/user-guide.md) and the
-[IO mapping](docs/en/io-map.md).
-
-## Repository boundaries
-
-- `FrameTop.sv` and `rtl/`: frame RTL, the generated design registry, and the
-  committed `rtl/generated/user-designs.f` source filelist.
-- `designs/template/`: user design template.
-- `docs/cn/` and `docs/en/`: path-matched bilingual documentation sources.
-- `mk/` and `Makefile`: stable user build interface.
-- `Makefile.dev`: registry, regression, reference, and documentation maintenance.
-- `dev/tests/`: framework tests, separate from per-design tests.
-- `dev/reference/`: system-level reference SoC and acceptance environment.
-- `dev/site/`: VitePress theme and site assets.
-
-See the [maintainer release process](docs/en/maintainer-release.md) for the
-complete deployment workflow.
-
-Maintainer commands use the separate entry point:
-
-```sh
-make -f Makefile.dev dev-help
-make -f Makefile.dev stage9-test
-make -f Makefile.dev regression-fast
-make -f Makefile.dev docs-site-check
-make -f Makefile.dev export-user-kit
+```text
+user-kit/                 Public standalone single-macro project
+  rtl/ tests/ scripts/    User RTL, tests, and tools
+  docs/cn/ docs/en/       Public interface, simulation, and RTL export docs
+integration/              Private integration implementation
+  rtl/                    FrameTop, clock/reset, IO mux, reference adapter
+  scripts/ mk/            Integration, assembly, and regression entry points
+  tests/                  Contract tests, top tests, and fixtures
+  reference/              Complete reference SoC project
+  technology/cx55/         Private IO/cell models, provenance, and timing template
+  docs/cn/ docs/en/       Private integration, maintenance, acceptance docs
+  assembly.json           Single plan: inputs, slots, optional views
+  assembly.example.json   Minimal input example
+  libraries.json          External library configuration
+scripts/                  Repository maintenance, kit export, and CI tools
+  config/user-kit.json    Single allowlist for exports and public pages
+  docs-site/              Public site theme and build dependencies
+build/                    Rebuildable caches, macros, logs, and docs preview (ignored by Git)
+dist/                     Handoffs and public kit exports (ignored by Git, preserved by clean)
 ```
 
-The user distribution is generated from the `dev/user-kit.json` allowlist.
-CI, rather than manual edits, should update the `release/user-kit` branch.
+The root `Makefile` is the single maintainer entry; users run `user-kit/Makefile`. Run `make` for help; `make clean-dry-run` previews cleanup; `make clean` clears build, reference/user build directories, and Python caches while retaining dist, inputs, source, and installed tools. Before committing, run `git add -A` and `make source-tree-check` to check the index for build outputs and local inputs.
+
+Adapt the user design once at the default `MacroTop` interface. RTL exports preserve module, interface, and package names. Before backend work, choose a unique macro top and update RTL, tests, and macro.json.top together. The private layer isolates internal definitions only in RTL fallback copies; macro tops and final netlists retain their backend names.
+
+[Generated files](integration/docs/en/generated-files.md) · [Private integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [RTL export](user-kit/docs/en/macro-export.md) · [Verification](integration/docs/en/verification.md) · [Publication](integration/docs/en/maintainer-release.md)
+
+Limit integration repository access to the team; users obtain public contents through the separate User Kit repository. After configuring the separate target repository and publication credential, relevant main pushes publish automatically after CI validation; PRs only validate.
