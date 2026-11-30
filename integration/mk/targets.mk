@@ -9,19 +9,16 @@ REFERENCE_IMAGE ?= $(REFERENCE_ROOT)/sw/bootrom/hello/retrosoc_fw.bin
 REGRESSION_TOOL := $(FRAME_ROOT)/integration/scripts/run_regression.py
 CONTROL_TEST_DIR := $(FRAME_ROOT)/build/control-test
 CONTENTION_TEST_DIR := $(FRAME_ROOT)/build/contention-test
-DOCS_SITE_ROOT := $(FRAME_ROOT)/scripts/docs-site
-DOCS_SITE_SOURCE := $(FRAME_ROOT)/build/docs-site
-USER_KIT_OUTPUT ?= $(FRAME_ROOT)/dist/user-kit
 TAPEOUT_OUTPUT ?= $(FRAME_ROOT)/dist/tapeout
 INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIBRARIES)
 
-.PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check docs-site-install docs-site-prepare docs-site-dev docs-site-build docs-site-preview docs-site-check export-user-kit clean clean-dry-run
+.PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Private integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | export-user-kit | docs-site-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Private integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 setup:
 	python3 -m venv .venv
-	.venv/bin/python -m pip install -r user-kit/requirements.txt PyYAML
+	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
 integrate:
 	$(INTEGRATE) integrate --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT) --verilator "$(VERILATOR)"
 macro-test:
@@ -80,27 +77,5 @@ source-tree-check:
 docs-check:
 	@$(PYTHON) $(FRAME_ROOT)/scripts/check_docs.py
 
-docs-site-install:
-	@npm --prefix $(DOCS_SITE_ROOT) ci
-
-docs-site-prepare:
-	@$(PYTHON) $(FRAME_ROOT)/scripts/prepare_docs_site.py \
-		--root $(FRAME_ROOT) --output $(DOCS_SITE_SOURCE)
-
-docs-site-dev: docs-site-prepare
-	@npm --prefix $(DOCS_SITE_ROOT) run dev
-
-docs-site-build: docs-site-prepare
-	@npm --prefix $(DOCS_SITE_ROOT) run build
-
-docs-site-preview:
-	@npm --prefix $(DOCS_SITE_ROOT) run preview
-
-docs-site-check: docs-check docs-site-build
-
-export-user-kit:
-	@$(PYTHON) $(FRAME_ROOT)/scripts/export_user_kit.py \
-		--root $(FRAME_ROOT) --output $(USER_KIT_OUTPUT)
-
 clean clean-dry-run:
-	python3 -B scripts/clean_workspace.py --root "$(FRAME_ROOT)" $(if $(filter clean-dry-run,$@),--dry-run,)
+	$(PYTHON) -B scripts/clean_workspace.py --root "$(FRAME_ROOT)" $(if $(filter clean-dry-run,$@),--dry-run,)

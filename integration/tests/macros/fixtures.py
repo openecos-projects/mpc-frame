@@ -3,8 +3,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT / 'user-kit/scripts'), str(ROOT / 'scripts'), str(ROOT / 'integration/scripts')]
-from macro_contract import cell_name, write_json
+sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'integration/scripts')]
+from mpc_macro.macro_contract import cell_name, write_json
 
 
 def fixture(root: Path, uid: str, value: int, top: str = "MacroTop") -> None:

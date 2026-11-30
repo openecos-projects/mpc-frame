@@ -1,24 +1,25 @@
-# User Kit 发布
+# 仓库维护与发布
 
 [English](../en/maintainer-release.md)
 
-`scripts/config/user-kit.json` 是文件与文档白名单。`make export-user-kit` 输出 `dist/user-kit/`，只含单宏工具、模板、双语用户文档（若存在 LICENSE 则一并复制）；不复制 Git 历史、用户生成文件、FrameTop、reference、槽位清单或私有脚本。文档站使用同一份 pages 白名单，公开文档源位于 user-kit/docs/。
+两个仓库各自维护源码和历史。mpc-frame 是开发者集成仓库；mpc-user-kit 是用户直接 clone 的独立源码仓库，包含模板、工具、测试、用户文档与 Pages 工作流。User Kit 的修改直接提交到自己的 main；这里不再导出或镜像发布 User Kit，也不维护 release/user-kit 分支。
 
-`.github/workflows/user-kit.yml` 在 main 上与 User Kit、导出入口、编译工具安装或发布脚本有关的变更后自动运行。PR 只验证；main push 验证通过后自动发布到独立 User Kit 仓库。手动触发时，publish 默认 false，勾选后才执行发布。main 发布不会被后续运行中途取消；PR 验证仍会取消过时运行。
+公共宏包契约只有一份实现：User Kit 中的 src/mpc_macro。集成层通过安装 mpc-macro 包使用它。integration/mk/common.mk 的 MACRO_TOOLS 固定 Git 提交，避免 User Kit 的 main 更新自动影响集成。联合开发可运行 `make setup MACRO_TOOLS=../mpc-user-kit`；验证完成后将默认依赖更新为已发布的不可变提交。
 
-CI 先检查 Git 暂存区没有生成物，再用临时本地 Git 仓库测试发布脚本，再导出 Kit，验证 init、doctor、check、trace、export，最后重新导出干净版本并上传 macro-user-kit artifact。publish job 只下载这份已测试 artifact，不会再次导出其他版本。缺少配置时发布 job 明确报错，导出 artifact 仍可下载。
+首次建立远端时，先创建并推送独立 User Kit 仓库的 main，再检查这里的 MACRO_TOOLS 地址和提交是否可获取，最后推送集成仓库。新 User Kit 仓库从自己的首次提交开始，不能用主仓库分支或 Git 历史作为发布源。远端地址改变时同步修改依赖地址。User Kit 的 Pages 在其仓库 Settings → Pages 中选择 GitHub Actions；主仓库不配置用户文档站或跨仓库写入 token。
 
-首次启用按以下顺序操作：
+每次提交前运行：
 
-1. 将源集成仓库设为私有并限制团队访问，然后再推送私有集成源码。代码中的目录划分不会自动改变 GitHub 可见性。
-2. 创建独立 User Kit 仓库，初始化 main 分支（例如添加 README），供用户 clone。
-3. 在源仓库的 Actions Variables 中设置 USER_KIT_REPOSITORY，值为 owner/repo。
-4. 在源仓库的 Actions Secrets 中设置 USER_KIT_TOKEN；凭据需有目标仓库 Contents: read and write 权限。默认 GITHUB_TOKEN 不用于跨仓库推送。目标 main 的规则需允许发布身份直接推送。
-5. 本地暂存源码后运行 make source-tree-check，提交分支并创建 PR。源 main 的合并规则应要求 CI 和 User Kit 导出测试通过，再合并。
-6. 合并后查看 Actions 的 User Kit 工作流，确认 export-and-test 和 publish 成功。也可在 main 手动触发并勾选 publish。
+```sh
+make setup
+make docs-check manifest-test
+make regression
+make technology-test
+git add -A
+make source-tree-check
+git diff --cached --check
+```
 
-publish job 只等待同一工作流的 export-and-test，不自动等待独立的 CI 工作流；完整回归通过的要求应由源 main 的合并规则落实。
+CI 在 main 的 push、PR 和手动触发时运行源码检查、集成回归和 reference 回归。保护 main 时要求这些检查通过。生成物、交付输入、工具环境不进入提交；验收记录保存在仓库外。
 
-目标必须与源仓库不同。scripts/ci/publish_user_kit.sh 检查 artifact 中没有私有目录和生成物，刷新目标 main 后同步导出文件，删除目标中已撤下的文件，并创建普通提交。提交信息记录源 SHA；相同内容不重复提交。目标仓库保留自己的历史，不引入私有仓库父提交，也不 force push。发布期间目标出现并发更新时，普通推送失败，不覆盖对方提交。
-
-用户 clone 独立目标仓库。该仓库内容由 CI 镜像维护，直接修改的文件可能在下次同步时被覆盖或删除；源码修改应回到源仓库 user-kit/。仓库创建、可见性、凭据和分支规则由维护者在 GitHub 配置。
+若远端曾保留 release/user-kit，先确认用户已迁到新仓库，再由维护者删除该远端分支。删除发布配置不会自动删除已存在的远端分支或历史。主仓库如需对用户不可见，应限制仓库访问；公开仓库的旧历史不会因目录迁移消失。

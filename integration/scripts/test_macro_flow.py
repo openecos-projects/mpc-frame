@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Acceptance: standalone export, two colliding designs, RTL/gates, direct assembly."""
+"""Acceptance: portable export, two colliding designs, RTL/gates, direct assembly."""
 from __future__ import annotations
 
 import argparse
@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / 'integration/tests/macros'), str(ROOT / 'user-kit/scripts'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(ROOT / 'integration/tests/macros'), str(ROOT / 'scripts')]
 from fixtures import fixture, gate_netlist
-from macro import prepare, export_rtl, run, verilator_flags
-from macro_contract import MacroError, read_json, write_json
-from export_user_kit import export_user_kit
+from mpc_macro.macro import prepare, export_rtl
+from mpc_macro.simulation import run, verilator_flags
+from mpc_macro.macro_contract import MacroError, read_json, write_json
 from clean_workspace import clean_workspace
 from integrate import generate, libraries
 
@@ -66,13 +66,6 @@ def main() -> None:
     work = ROOT / 'build/macro-e2e'
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    exported = work / 'exported-kit'
-    export_user_kit(ROOT, exported)
-    command = [sys.executable, str(exported / 'scripts/macro.py'), '--root', str(exported), '--verilator', args.verilator]
-    run(['make', 'init', f'PYTHON={sys.executable}'], exported, work / 'init.log', 30)
-    run(command + ['trace'], exported, work / 'public-trace.log', 240)
-    assert (exported / 'build/waves/rtl-smoke.fst').stat().st_size > 0
-    run(command + ['export'], exported, work / 'public-export.log', 240)
     private = work / 'private'
     private.mkdir()
     (private / 'integration').mkdir()
@@ -112,7 +105,7 @@ module uart(input''')
                          'cell': state['cell'],
                          'rtl_export': path.relative_to(work).as_posix(),
                          'netlist': f'user-{value}/backend/design.v'})
-        run([sys.executable, str(exported / 'scripts/macro.py'), '--root', str(user),
+        run([sys.executable, '-m', 'mpc_macro.macro', '--root', str(user),
              '--verilator', args.verilator, 'netlist-check'], user,
             work / f'user-{value}-netlist-check.log', 240)
     manifest = work / 'assembly.json'

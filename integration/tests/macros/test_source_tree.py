@@ -27,10 +27,10 @@ class SourceTreeTest(unittest.TestCase):
 
     def test_ignored_outputs_do_not_pollute_source_commit(self):
         for name in ('build/run.v', 'dist/kit/README.md', 'integration/reference/build/fw.elf',
-                     'user-kit/macro.json', 'scripts/__pycache__/tool.pyc',
-                     'scripts/docs-site/node_modules/package.json'):
+                     'integration/incoming/macro.json', 'scripts/__pycache__/tool.pyc',
+                     'scripts/node_modules/package.json'):
             self.file(name)
-        for name in ('user-kit/macro.json.in', 'scripts/new_tool.py',
+        for name in ('integration/config.example.json', 'scripts/new_tool.py',
                      'integration/reference/sw/bootrom/hello/retrosoc_fw.bin',
                      'integration/reference/sw/bootrom/uart_poll/uart_poll.bin'):
             self.file(name)
@@ -43,8 +43,8 @@ class SourceTreeTest(unittest.TestCase):
 
     def test_forced_and_misplaced_outputs_are_rejected(self):
         names = ('build/result.v', 'integration/tests/build/test.cpp',
-                 'integration/incoming/user.v', 'user-kit/macro.json',
-                 'scripts/docs-site/node_modules/runtime.js', '.venv/bin/python',
+                 'integration/incoming/user.v', 'integration/incoming/macro.json',
+                 'scripts/node_modules/runtime.js', '.venv/bin/python',
                  'integration/rtl/soc_pkg.sv', 'integration/tests/wave.vcd',
                  'scripts/experiment.rpt', 'integration/reference/sw/new.bin',
                  'integration/docs/cn/review-qa.md')

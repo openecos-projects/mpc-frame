@@ -7,16 +7,18 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Coverage | Acceptance entry |
 | --- | --- |
 | Five-port boundary, namespace isolation, parameter checks, UTF-8 and stable library paths | manifest-test |
-| Standalone initialization, simulation, waveform, and RTL export | macro-e2e-test |
+| Public RTL export compatibility with integration | macro-e2e-test |
 | Optional netlist tests, one input plan, generated output preserved on invalid inputs | manifest-test, macro-e2e-test |
 | Optional RTL reuse and explicit structural-only results without tests | manifest-test, integrate |
 | Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
-| Interface port isolation, publication rollback, output protection, concurrency and interrupt recovery | manifest-test, macro-e2e-test |
+| Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
-| Public export isolation, bilingual documentation, and site | export-user-kit, docs-site-check |
+| Developer bilingual documentation and source index | docs-check, source-tree-check |
 
 Users maintain only macro.json without repeating defaults. Private integration keeps inputs, slots, and optional views in assembly.json and technology defaults in libraries.json. make integrate generates, lints, and tests the selected macros; full framework regression is a maintenance entry. artifact.json, prepared.json, assembly.lock.json, and tapeout.lock.json are generated outputs.
 
 Stage changes, then run `make source-tree-check` before committing. It reads the Git index and rejects generated directories, caches, exports, test logs, local environments, and external macro inputs, including files staged with `git add -f`. Fixed boot images are test inputs allowed at exact paths.
 
 The local and CI baseline is Python 3.12, pyslang 12.2.0, and Verilator 5.050. Regression logs go to build/logs/ and build/reference-logs/. Archive long-term evidence outside the repository.
+
+The independent User Kit CI validates template initialization, waves, RTL export, concurrency recovery, and the documentation site. Validate both repositories when updating the shared tool dependency.

@@ -12,12 +12,11 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "user-kit/scripts"))
-from macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
+from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
-from macro_package import seal, unpack, verify
-from svtools import declarations, emit, interface, library_texts, netlist_text, parse_text
-from macro import run, simulate
+from mpc_macro.macro_package import seal, unpack, verify
+from mpc_macro.svtools import declarations, emit, interface, library_texts, netlist_text, parse_text
+from mpc_macro.simulation import run, simulate
 
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 

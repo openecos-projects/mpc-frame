@@ -22,7 +22,7 @@ GENERATED_SUFFIXES = {
     '.pyc', '.pyo', '.o', '.a', '.so', '.elf', '.bin', '.hex', '.dump', '.map',
     '.vvp', '.vcd', '.fst', '.fsdb', '.log', '.rpt', '.spef', '.sdf', '.odb',
     '.def', '.gds', '.lef', '.lib', '.tar', '.gz', '.tgz', '.zip',
-    '.tmp', '.bak', '.orig', '.rej', '.swp', '.swo',
+    '.whl', '.tmp', '.bak', '.orig', '.rej', '.swp', '.swo',
 }
 # Fixed regression inputs referenced by integration/reference/tests.json.
 # Other firmware belongs in integration/reference/build/.
@@ -35,7 +35,7 @@ EXTERNAL_INPUT_DIRS = ('integration/incoming/', 'integration/exports/', 'integra
 
 def generated_reason(name: str) -> str | None:
     path = PurePosixPath(name)
-    if any(part in GENERATED_DIRS or part.startswith('obj_dir_') for part in path.parts[:-1]):
+    if any(part in GENERATED_DIRS or part.startswith('obj_dir_') or part.endswith('.egg-info') for part in path.parts[:-1]):
         return 'generated directory or local environment'
     if name.startswith(EXTERNAL_INPUT_DIRS):
         return 'external macro input/cache'

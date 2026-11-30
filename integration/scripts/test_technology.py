@@ -8,8 +8,8 @@ import sys
 
 from export_tapeout import export
 from integrate import generate, libraries
-from macro import run
-from macro_contract import cell_name, write_json
+from mpc_macro.simulation import run
+from mpc_macro.macro_contract import cell_name, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 

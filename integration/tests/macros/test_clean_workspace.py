@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 
 from fixtures import ROOT
-from clean import clean_generated
 from clean_workspace import clean_workspace
 
 
@@ -22,16 +21,16 @@ class CleanupTest(unittest.TestCase):
 
     def test_private_cleanup_keeps_releases_inputs_and_toolchains(self):
         keep = [self.file(name) for name in (
-            'dist/tapeout/tapeout.lock.json', 'dist/user-kit/Makefile',
+            'dist/tapeout/tapeout.lock.json',
             'integration/assembly.json', 'integration/incoming/macro.v',
             'integration/incoming/__pycache__/supplied-data',
-            'integration/exports/rtl.tar', 'user-kit/macro.json', 'user-kit/dist/rtl.tar',
+            'integration/exports/rtl.tar',
             'integration/reference/sw/bootrom/hello/retrosoc_fw.bin',
-            '.venv/installed', '.tools/verilator', 'scripts/docs-site/node_modules/package.json')]
+            '.venv/installed', '.tools/verilator')]
         remove = [self.file(name) for name in (
             'build/macros/id/artifact.json', 'build/test/obj/sim',
-            'integration/reference/build/generated/soc_pkg.sv', 'user-kit/build/prepared/design.sv',
-            'scripts/__pycache__/one.pyc', 'user-kit/scripts/__pycache__/two.pyc')]
+            'integration/reference/build/generated/soc_pkg.sv',
+            'scripts/__pycache__/one.pyc', 'integration/scripts/__pycache__/two.pyc')]
         clean_workspace(self.root, dry_run=True)
         self.assertTrue(all(path.exists() for path in keep + remove))
         clean_workspace(self.root)
@@ -66,17 +65,3 @@ class CleanupTest(unittest.TestCase):
             clean_workspace(self.root)
         self.assertTrue(keep.exists())
         self.assertTrue(cache.exists())
-
-    def test_public_cleanup_preserves_design_and_export(self):
-        keep = [self.file(name) for name in ('macro.json', 'rtl/MacroTop.sv', 'dist/revision.tar')]
-        cache = self.file('scripts/__pycache__/macro.pyc')
-        self.file('build/prepared/design.sv')
-        clean_generated(self.root, ('build',), ('scripts', 'tests'))
-        self.assertTrue(all(path.exists() for path in keep))
-        self.assertFalse(cache.exists())
-        self.assertFalse((self.root / 'build').exists())
-
-    def test_unsafe_explicit_paths_are_rejected(self):
-        for name in ('..', '.', '/tmp'):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                clean_generated(self.root, (name,), ())

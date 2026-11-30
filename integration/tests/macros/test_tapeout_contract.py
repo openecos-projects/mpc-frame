@@ -5,10 +5,10 @@ import shutil
 from pathlib import Path
 
 from fixtures import ROOT
-from macro_contract import MacroError, load_manifest, read_json, write_json
-from svtools import declarations, emit, library_texts, parse_text
+from mpc_macro.macro_contract import MacroError, load_manifest, read_json, write_json
+from mpc_macro.svtools import declarations, emit, library_texts, parse_text
 from fixtures import fixture
-from macro import export_rtl, prepare
+from mpc_macro.macro import export_rtl, prepare
 from export_tapeout import export
 from integrate import libraries
 
@@ -114,7 +114,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_handoff_uses_isolated_internal_rtl_and_original_tops(self):
-        from svtools import interface
+        from mpc_macro.svtools import interface
         shutil.copytree(ROOT / 'integration/rtl', self.root / 'integration/rtl')
         entries, snapshots = [], {}
         for slot, uid, value, top in [(1, 'a' * 32, 23, 'UartMacro'),

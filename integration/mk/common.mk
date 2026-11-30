@@ -15,3 +15,4 @@ VERILATOR_PROCASSINIT_FLAG = $(shell \
 		printf '%s' '-Wno-PROCASSINIT'; \
 	fi; \
 	rm -f $$tmp)
+MACRO_TOOLS ?= git+https://github.com/openecos-projects/mpc-user-kit.git@e9d69c4efb34ff7146692ef2648f8dce1294f0b9

@@ -12,8 +12,8 @@ import tarfile
 import tempfile
 
 from integrate import assembly, generate, libraries
-from macro_contract import MacroError, read_json, write_json
-from svtools import DECLARATIONS, declarations, library_texts, parse_group, parse_text, syntax
+from mpc_macro.macro_contract import MacroError, read_json, write_json
+from mpc_macro.svtools import DECLARATIONS, declarations, library_texts, parse_group, parse_text, syntax
 
 
 STANDARD_LIBRARY = 'cx55-h7c-0110'

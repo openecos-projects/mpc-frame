@@ -3,7 +3,6 @@ build/
 dist/
 .tools
 .venv
-/user-kit/macro.json
 # External macro inputs live in internal artifact storage, not source control.
 /integration/incoming/
 /integration/exports/
@@ -47,3 +46,8 @@ dist/
 *.rej
 *.swp
 *.swo
+
+# Python packaging and editor scratch files
+*.egg-info/
+*.whl
+*.pyo

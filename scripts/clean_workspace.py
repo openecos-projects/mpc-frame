@@ -7,8 +7,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'user-kit/scripts'))
-from clean import clean_generated
+from mpc_macro.clean import clean_generated
 
 
 def clean_workspace(root: Path, *, dry_run=False):
@@ -20,9 +19,9 @@ def clean_workspace(root: Path, *, dry_run=False):
         for path in sorted(build.iterdir()):
             if not path.is_symlink() and (path / 'tapeout.lock.json').is_file():
                 raise ValueError(f'move the existing handoff to dist/ before cleaning: {path}')
-    return clean_generated(root, ('build', 'integration/reference/build', 'user-kit/build'),
+    return clean_generated(root, ('build', 'integration/reference/build'),
                            ('scripts', 'integration/scripts', 'integration/tests',
-                            'integration/reference/scripts', 'user-kit/scripts', 'user-kit/tests'),
+                            'integration/reference/scripts'),
                            dry_run=dry_run)
 
 

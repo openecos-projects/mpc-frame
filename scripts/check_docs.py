@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DOC_TREES = (ROOT / "user-kit/docs", ROOT / "integration/docs")
+DOC_TREES = (ROOT / "integration/docs",)
 LINK_SCAN_LINES = 10
 HAN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 CHINESE_LINK_RE = re.compile(r"\[中文说明\]\([^)]+\)")
@@ -112,7 +112,7 @@ def main() -> int:
                 for path in reference.rglob('*.md')
                 if not any(part in ('build', '__pycache__', '.venv', 'node_modules')
                            for part in path.relative_to(reference).parts)}
-    cn_paths.update((ROOT / 'README.md', ROOT / 'user-kit/README.md'))
+    cn_paths.add(ROOT / 'README.md')
     for cn in sorted(cn_paths):
         errors.extend(check_pair(cn, cn.with_suffix('.en.md')))
         count += 1
