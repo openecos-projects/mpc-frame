@@ -2,16 +2,15 @@
 
 [English](../en/maintainer-release.md)
 
-两个仓库各自维护源码和历史。mpc-frame 保持 Public，作为开发者集成仓库；mpc-user-kit 是用户直接 clone 的独立源码仓库，包含模板、工具、测试、用户文档与 Pages 工作流。User Kit 的修改直接提交到自己的 main；这里不再导出或镜像发布 User Kit，也不维护 release/user-kit 分支。
+`mpc-frame` 和 `mpc-user-kit` 都是 Public 仓库，各自维护独立源码和历史。`mpc-frame` 面向开发者，负责接收宏网表、集成 FrameTop 和导出顶层交付；`mpc-user-kit` 是用户的源码入口，包含设计模板、验证与导出工具、用户测试及双语用户文档。仓库拆分用于区分维护职责，不是访问控制边界。
 
-公共宏包契约只有一份实现：User Kit 中的 src/mpc_macro。集成层通过安装 mpc-macro 包使用它。integration/mk/common.mk 的 MACRO_TOOLS 固定 Git 提交，避免 User Kit 的 main 更新自动影响集成。联合开发可运行 `make setup MACRO_TOOLS=../mpc-user-kit`；验证完成后将默认依赖更新为已发布的不可变提交。
+User Kit 的模板、工具、测试和用户文档直接在 [mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit) 的 `main` 开发。其 CI 验证源码和模板流程，Documentation Pages 在文档变更合入 `main` 后部署到[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。`mpc-frame` 只运行源码检查、集成回归和 reference 回归；其旧 Pages 站点已下线，不会重新发布用户文档。
 
-首次建立远端时，先创建并推送独立 User Kit 仓库的 main，再检查这里的 MACRO_TOOLS 地址和提交是否可获取，最后推送集成仓库。新 User Kit 仓库从自己的首次提交开始，不能用主仓库分支或 Git 历史作为发布源。远端地址改变时同步修改依赖地址。User Kit 的 Pages 在其仓库 Settings → Pages 中选择 GitHub Actions；主仓库不配置用户文档站或跨仓库写入 token。
-
-每次提交前运行：
+两个仓库共用的宏包契约只在 User Kit 的 `src/mpc_macro` 实现。`integration/mk/common.mk` 中的 `MACRO_TOOLS` 固定到已验证的 User Kit 提交，避免 User Kit 更新未经验证就影响集成。修改共用工具后，先验证并推送 User Kit，再更新该固定提交，在 `mpc-frame` 运行完整回归并提交：
 
 ```sh
-make setup
+# 在 mpc-frame；GPU 工作站可用本地 User Kit checkout 避免 GitHub HTTPS 依赖下载
+make setup MACRO_TOOLS=../mpc-user-kit
 make docs-check manifest-test
 make regression
 make technology-test
@@ -20,6 +19,6 @@ make source-tree-check
 git diff --cached --check
 ```
 
-CI 在 main 的 push、PR 和手动触发时运行源码检查、集成回归和 reference 回归。保护 main 时要求这些检查通过。生成物、交付输入、工具环境不进入提交；验收记录保存在仓库外。
+只改 User Kit 用户文档或模板时，不需要更新 `mpc-frame`。只改集成层时，不需要触发或发布 User Kit 文档。新代码分别推送到对应仓库的 `main`，并确认各自 CI 通过；只有 User Kit 仓库拥有用户文档 Pages 工作流。
 
-若远端曾保留 release/user-kit，先确认用户已迁到新仓库，再由维护者删除该远端分支。删除发布配置不会自动删除已存在的远端分支或历史。主仓库保持 Public，仓库拆分用于区分维护职责和用户入口，不作为访问控制边界。旧主仓库 Pages 需在 Settings → Pages 中下线，避免继续展示已删除分支和旧流程；删除工作流文件不会自动撤掉已部署的网站。
+旧的 `release/user-kit` 分支和主仓库 Pages 发布入口已移除。主仓库保留开发者 README 与集成文档；用户接入说明统一维护在独立 User Kit 文档站。无需配置跨仓库发布 token，也不再同步或镜像两个仓库的源码。

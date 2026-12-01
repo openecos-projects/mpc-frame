@@ -2,16 +2,15 @@
 
 [中文说明](../cn/maintainer-release.md)
 
-The repositories own separate source trees and histories. mpc-frame remains Public and serves as the developer integration repository. Users clone mpc-user-kit directly for templates, tools, tests, user documentation, and the Pages workflow. Commit User Kit changes directly to its main branch. This repository neither exports nor mirrors User Kit and has no release/user-kit publication branch.
+`mpc-frame` and `mpc-user-kit` are both public repositories with separate source trees and histories. `mpc-frame` serves developers: it receives macro netlists, integrates FrameTop, and exports the top-level handoff. `mpc-user-kit` is the user source entry point, containing the design template, validation and export tools, user tests, and bilingual user documentation. The split separates ownership; it is not an access-control boundary.
 
-The public macro contract has one implementation: src/mpc_macro in User Kit. Integration installs the mpc-macro package. MACRO_TOOLS in integration/mk/common.mk pins a Git commit so User Kit main updates do not silently affect integration. For joint development, run `make setup MACRO_TOOLS=../mpc-user-kit`, validate both repositories, then update the default dependency to a published immutable commit.
+Develop the User Kit template, tools, tests, and user documentation directly on `main` in [mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit). Its CI validates the source and template workflow. Documentation Pages deploys changes merged to `main` to the [user documentation site](https://openecos-projects.github.io/mpc-user-kit/). `mpc-frame` runs only source checks, integration regression, and reference regression. Its old Pages site is unpublished and will not republish user docs.
 
-For initial remote publication, create and push the independent User Kit main first, verify that this repository's MACRO_TOOLS URL and commit are accessible, then push integration. User Kit starts with its own initial commit; never publish it from a branch or history of the integration repository. Update the dependency URL if the remote address changes. Configure User Kit Settings → Pages to use GitHub Actions. The integration repository needs no user documentation site or cross-repository write token.
-
-Before each submission, run:
+The shared macro package contract has one implementation in User Kit's `src/mpc_macro`. `MACRO_TOOLS` in `integration/mk/common.mk` pins a validated User Kit commit so updates cannot silently affect integration. After changing shared tools, validate and push User Kit first, then update that pinned commit, run the full integration regression in `mpc-frame`, and submit the change:
 
 ```sh
-make setup
+# In mpc-frame; on GPU hosts, use a local User Kit checkout to avoid fetching over GitHub HTTPS
+make setup MACRO_TOOLS=../mpc-user-kit
 make docs-check manifest-test
 make regression
 make technology-test
@@ -20,6 +19,6 @@ make source-tree-check
 git diff --cached --check
 ```
 
-CI runs source checks, integration regression, and reference regression on main pushes, PRs, and manual dispatch. Require these checks when protecting main. Keep generated outputs, delivery inputs, and installed tools out of commits; archive acceptance records outside the repository.
+User Kit-only template or documentation changes do not require an `mpc-frame` update. Integration-only changes do not trigger or publish User Kit documentation. Push changes to the corresponding repository's `main` and confirm its CI passes. Only the User Kit repository has a user-documentation Pages workflow.
 
-If a remote release/user-kit branch exists, migrate users to the new repository before a maintainer deletes that remote branch. Removing publication configuration does not delete remote branches or history. The integration repository remains Public; the split separates ownership and entry points, rather than restricting access. Unpublish its old Pages site under Settings → Pages to avoid serving deleted branches and obsolete workflows. Deleting a workflow file does not remove an already deployed site.
+The old `release/user-kit` branch and the main repository's Pages publication entry point have been removed. The main repository keeps the developer README and integration docs; user onboarding is maintained on the separate User Kit documentation site. No cross-repository publication token or source mirroring is used.
