@@ -31,9 +31,9 @@ def main():
     cell = cell_name({'uid': uid, 'top': 'MacroTop'})
     (private / 'macro.v').write_text(f'''module {cell}(
 input wire clock, reset, input wire [65:0] io_in, output wire [65:0] io_out, io_oe);
-DFFRQX1H7L u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
-INVX1H7R u_inv (.A(io_in[9]), .Y(io_out[1]));
-INVX1H7H u_inv_h (.A(io_in[9]), .Y(io_out[2]));
+DFFRNQX1_9TSVT u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
+INVX1_9TLVT u_inv (.A(io_in[9]), .Y(io_out[1]));
+INVX1_9THVT u_inv_h (.A(io_in[9]), .Y(io_out[2]));
 assign io_out[65:3] = 0;
 assign io_oe = reset ? 66'b0 : 66'h7;
 endmodule
@@ -79,12 +79,21 @@ endmodule
     run([*compiler, '-g2012', '-s', 'FrameTechnologyTb', '-o', str(work / 'sim.vvp'),
          '-f', 'simulation.f', str(tb)], relocated, work / 'compile.log', 180)
     run([vvp, str(work / 'sim.vvp')], relocated, work / 'run.log', 60)
+    run([*compiler, '-g2012', '-gno-assertions', '-s', 'ReferenceDecodeTb',
+         '-o', str(work / 'decode.vvp'), '-f', 'simulation.f', str(tb.with_name('ReferenceDecodeTb.sv'))],
+        reference_relocated, work / 'decode-compile.log', 180)
+    run([vvp, str(work / 'decode.vvp')], reference_relocated, work / 'decode-run.log', 60)
+    reference_tb = tb.with_name('ReferencePadsTb.sv')
+    run([*compiler, '-g2012', '-gno-assertions', '-s', 'ReferencePadsTb',
+         '-o', str(work / 'reference.vvp'), '-f', 'simulation.f', str(reference_tb)],
+        reference_relocated, work / 'reference-compile.log', 180)
+    run([vvp, str(work / 'reference.vvp')], reference_relocated, work / 'reference-run.log', 60)
     # Structural checks use exact cell port declarations, never substitute logic.
     run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
-         '-Wno-fatal', '--top-module', 'FrameTop', '-F', 'elaboration.f'],
+         '--top-module', 'FrameTop', '-F', 'elaboration.f'],
         relocated, work / 'elaboration.log', 180)
     run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
-         '-Wno-fatal', '--top-module', 'FrameTop', '-F', 'elaboration.f'],
+         '--top-module', 'FrameTop', '-F', 'elaboration.f'],
         reference_relocated, work / 'reference-elaboration.log', 180)
     print('CX55 TECHNOLOGY AND RELOCATED EXPORT PASS')
 

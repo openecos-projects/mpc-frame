@@ -37,7 +37,7 @@ module FrameTechnologyTb;
 
   initial begin
     select_slot(1);
-    if (user_io[9:7] !== 3'b111) $fatal(1, "0110 H7CL flip-flop / H7CR and H7CH inverters");
+    if (user_io[9:7] !== 3'b111) $fatal(1, "9TSVT flip-flop / 9TLVT and 9THVT inverters");
     if (dut.payload_in[2:0] !== 3'b111) $fatal(1, "driven pad readback disabled");
     if (dut.user_io_in[6:0] !== 1) $fatal(1, "selector input pads");
     if (dut.design_clock[127] !== 0) $fatal(1, "unselected ICG is running");

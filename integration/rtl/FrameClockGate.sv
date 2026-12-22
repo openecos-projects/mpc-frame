@@ -1,4 +1,4 @@
-// Glitch-free gate; the CX55 export uses the supplied H7CL ICG cell.
+// Glitch-free gate; the CX55 export uses the ICsprout55 9TSVT ICG cell.
 
 module FrameClockGate (
   input  logic clock,
@@ -8,7 +8,7 @@ module FrameClockGate (
 
 `ifdef FRAME_CX55
   (* keep, dont_touch = "true" *)
-  ICGX1H7L u_icg (.CK(clock), .E(enable), .ECK(gated_clock));
+  CKGTX1_9TSVT u_icg (.CK(clock), .E(enable), .TE(1'b0), .Q(gated_clock));
 `else
   logic enable_latched;
 

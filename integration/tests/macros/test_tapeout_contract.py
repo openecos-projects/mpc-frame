@@ -11,6 +11,7 @@ from fixtures import fixture
 from mpc_macro.macro import export_rtl, prepare
 from export_tapeout import export
 from integrate import libraries
+from ics55 import STANDARD_LIBRARY, model_text
 
 
 UDP = '''primitive shared_udp (q, d);
@@ -24,6 +25,29 @@ endprimitive
 
 
 class ExternalPrimitivesTest(unittest.TestCase):
+    def test_timing_inputs_are_driven_only_for_the_process_library(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            model = root / 'cell.v'
+            source = """module dff(D, Q);
+input D;
+output Q;
+wire delayed_D, delayed_D__bar;
+not (delayed_D__bar, delayed_D);
+assign Q = delayed_D__bar;
+endmodule
+"""
+            model.write_text(source)
+            group = {'name': STANDARD_LIBRARY, 'functional': True, 'sources': ['cell.v']}
+            text = model_text(root, group)
+            self.assertEqual(text.count('assign delayed_D = D;'), 1)
+            self.assertNotIn('assign delayed_D__bar', text)
+            self.assertNotIn('assign delayed_D', model_text(root, {**group, 'name': 'user'}))
+            self.assertEqual(model.read_text(), source)
+            model.write_text(source.replace('delayed_D', 'delayed_FOO'))
+            with self.assertRaisesRegex(MacroError, 'unknown timing input'):
+                model_text(root, group)
+
     def test_functional_library_handles_vendor_timing_without_mutating_source(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -109,8 +133,8 @@ class TechnologyProvenanceTest(unittest.TestCase):
         self.output = self.root / 'build/handoff'
 
     def test_library_label_cannot_substitute_different_implementation(self):
-        text = 'module ICGX1H7L(input CK,E,output ECK); assign ECK=CK; endmodule\n'
-        available = {'cx55-h7c-0110': (hashlib.sha256(text.encode()).hexdigest(), text)}
+        text = 'module CKGTX1_9TSVT(input CK,E,output ECK); assign ECK=CK; endmodule\n'
+        available = {'ics55-9t-basic': (hashlib.sha256(text.encode()).hexdigest(), text)}
         with self.assertRaisesRegex(MacroError, 'differs from the recorded'):
             export(self.root, self.manifest, self.output, available)
         self.assertFalse(self.output.exists())
@@ -149,7 +173,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
         fixture(user, 'a' * 32, 23)
         path = user / 'rtl/design.sv'
         template = path.read_text()
-        for top in ('uart_regs', 'P65_1233_PBMUX'):
+        for top in ('uart_regs', 'PDBSDU'):
             path.write_text(template.replace('MacroTop', top))
             config = read_json(user / 'macro.json')
             write_json(user / 'macro.json', {**config, 'top': top})
@@ -163,7 +187,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
             self.assertFalse(self.output.exists())
 
     def test_io_and_standard_cell_models_both_require_matching_hashes(self):
-        for filename in ('icsIOA_N55_3P3.v', 'ics55_LLSC_H7CH_0110.v'):
+        for filename in ('IC055L_GPIO3P3V_CDG.v', 'ICsprout55_9THVT_basic.v'):
             with self.subTest(filename=filename):
                 model = self.root / 'integration/technology/cx55/models' / filename
                 original = model.read_bytes()

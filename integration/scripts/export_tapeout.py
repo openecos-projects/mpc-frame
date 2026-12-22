@@ -13,34 +13,29 @@ import tempfile
 
 from integrate import assembly, generate, libraries
 from mpc_macro.macro_contract import MacroError, read_json, write_json
-from mpc_macro.svtools import DECLARATIONS, declarations, library_texts, parse_group, parse_text, syntax
-
-
-STANDARD_LIBRARY = 'cx55-h7c-0110'
-STANDARD_MODELS = tuple(f'models/ics55_LLSC_H7C{variant}_0110.v' for variant in 'HLR')
-IO_MODEL = 'models/icsIOA_N55_3P3.v'
+from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
+from ics55 import IO_MODEL, STANDARD_LIBRARY, STANDARD_MODELS, io_definitions, model_text
 
 
 def checked_technology(root: Path, available: dict) -> dict[str, bytes]:
     tech = root / 'integration/technology/cx55'
     provenance = read_json(tech / 'provenance.json')
-    if (provenance.get('standard_cell_version') != '0110'
+    if (provenance.get('version') != 'ics55-v2'
             or not isinstance(provenance.get('files'), dict)
             or set(provenance['files']) != {*STANDARD_MODELS, IO_MODEL}):
-        raise MacroError('CX55 provenance must identify the IO model and all three 0110 libraries')
+        raise MacroError('CX55 provenance must identify the IO model and all three 9T libraries')
     models = {}
     for name in (*STANDARD_MODELS, IO_MODEL):
         record = provenance['files'][name]
         data = (tech / name).read_bytes()
-        if (not isinstance(record, dict) or hashlib.sha256(data).hexdigest() != record.get('sha256')
-                or (name in STANDARD_MODELS and record.get('version') != '0110')):
+        if (not isinstance(record, dict) or hashlib.sha256(data).hexdigest() != record.get('sha256')):
             raise MacroError(f'original model hash/version mismatch: {name}')
         models[name] = data
     # The dependency label alone cannot prove which models were configured.
-    text = library_texts(tech, [{'name': STANDARD_LIBRARY, 'sources': list(STANDARD_MODELS),
-                                'functional': True}])[0][1]
+    text = model_text(tech, {'name': STANDARD_LIBRARY, 'sources': list(STANDARD_MODELS),
+                             'functional': True})
     if available.get(STANDARD_LIBRARY) != (hashlib.sha256(text.encode()).hexdigest(), text):
-        raise MacroError('configured CX55 library differs from the recorded 0110 functional models')
+        raise MacroError('configured CX55 library differs from the recorded ICsprout55 functional models')
     return models
 
 
@@ -68,7 +63,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         if declared & names:
             raise MacroError(f'duplicate process/library definitions: {sorted(declared & names)}')
         declared |= names
-    io_names = set(declarations(parse_text(originals[IO_MODEL].decode()), allow_udp=True))
+    io_names = io_definitions(originals[IO_MODEL])
     if declared & io_names:
         raise MacroError(f'duplicate IO/library definitions: {sorted(declared & io_names)}')
     declared |= io_names
@@ -124,7 +119,38 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
                 copy(license_file, 'reference/' + license_file.relative_to(hw).as_posix())
             common.append(copy(root / 'integration/rtl/ReferenceDesign0.sv', 'rtl/ReferenceDesign0.sv'))
 
-        sim, synth = list(common), ['+define+SYNTHESIS', *common]
+        # Define the default delay unit for legacy RTL without a timescale.
+        (staging / 'checks').mkdir()
+        (staging / 'checks/timescale.svh').write_text('`timescale 1ns/1ps\n')
+        sim, synth = ['checks/timescale.svh', *common], ['+define+SYNTHESIS', *common]
+        if config['reference']:
+            # Icarus mis-elaborates the genvar in the PLIC port expressions.
+            # Keep the upstream RTL intact for synthesis. Name the per-instance
+            # constant explicitly in the simulation view.
+            source = 'reference/ip/plic/rtl/plic_core.sv'
+            loop = 'for (genvar i = 0; i < `PLIC_IRQ_NUM; i++) begin : PLIC_GATEPWAY_BLOCK'
+            text = (staging / source).read_text()
+            if text.count(loop) != 1:
+                raise MacroError('review simulation adapter for changed PLIC gateway loop')
+            view = 'checks/plic_core.sv'
+            (staging / view).write_text(text.replace(loop,
+                'for (genvar gateway = 0; gateway < `PLIC_IRQ_NUM; gateway++) begin : PLIC_GATEPWAY_BLOCK\n'
+                '    localparam integer i = gateway;'))
+            sim[sim.index(source)] = view
+
+            # Icarus 12 rejects mixed procedural and continuous drivers even
+            # on disjoint RCU vector bits. Isolate the sole procedural bit.
+            source = 'reference/ip/rcu/rtl/apb4_rcu.sv'
+            text = (staging / source).read_text()
+            test_pin = 'rcu_clk_o[`RCU_TEST_CLK]'
+            marker = '  // test clock out\n'
+            if text.count(test_pin) != 6 or text.count(marker) != 1:
+                raise MacroError('review simulation adapter for changed RCU test clock')
+            view = 'checks/apb4_rcu.sv'
+            (staging / view).write_text(text.replace(test_pin, 'frame_test_clk').replace(
+                marker, marker + '  logic frame_test_clk;\n'
+                f'  assign {test_pin} = frame_test_clk;\n'))
+            sim[sim.index(source)] = view
         seen = set()
         lock_slots = []
         for entry in entries:
@@ -172,6 +198,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
 
         tech = root / 'integration/technology/cx55'
         (staging / 'models').mkdir()
+        copy(tech / 'models/LICENSE', 'models/LICENSE')
         (staging / IO_MODEL).write_bytes(originals[IO_MODEL])
         sim.append(IO_MODEL)
         for name, (_, text) in sorted(used.items()):
@@ -200,17 +227,19 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         (staging / 'README.md').write_text(
             '# CX55 FrameTop logical handoff\n\n'
             'Top: FrameTop; clock/reset/user_io[72:0]. Read synthesis.f using -F semantics.\n'
-            'Link the real CX55 IO/H7CL libraries and macro timing models in the team backend.\n'
+            'Link the real ICsprout55 CDG/9T libraries and macro timing models in the team backend.\n'
             'Do not synthesize models/*.sv or models/*.v. Hard macros use preserved blackboxes.\n'
             'Source constraints/preserve_macros.tcl after link, before compile.\n'
             'constraints/FrameTop.sdc is a configurable timing template, not timing signoff.\n'
             'simulation.f contains actual logical macro views and functional cell models.\n'
-            'Use a four-state simulator supporting UDP and MOS switch primitives (e.g. Icarus/VCS).\n'
+            'Use a four-state simulator supporting UDP and MOS switch primitives.\n'
+            'For Icarus use -g2012 -gno-assertions. Check assertions separately.\n'
+            'Reference simulation uses PLIC and RCU compatibility views under checks/.\n'
             'elaboration.f contains cell blackboxes for structural lint only, not simulation.\n'
             'The reference slot uses real RTL and external flash/PSRAM pins, without device models.\n'
             'Physical data, power connectivity, pads for supplies, and placement belong to the backend.\n'
-            'Standard cells: CX55 0110 H7CH/H7CL/H7CR. simulation.f uses a functional view\n'
-            'with specify blocks removed; originals in models/original/ are retained for provenance only.\n')
+            'Standard cells: ICsprout55 9THVT/9TLVT/9TSVT. simulation.f uses a functional view\n'
+            'with zero-delay timing inputs; originals in models/original/ are retained for provenance only.\n')
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
