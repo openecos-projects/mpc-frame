@@ -3,6 +3,7 @@ build/
 dist/
 .tools
 .venv
+/.local/
 # External macro inputs live in internal artifact storage, not source control.
 /integration/incoming/
 /integration/exports/

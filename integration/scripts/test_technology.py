@@ -76,6 +76,10 @@ endmodule
     vvp = os.environ.get('VVP') or shutil.which('vvp') or str(local / 'bin/vvp')
     if not Path(compiler[0]).is_file():
         raise SystemExit('Icarus Verilog is required for real UDP/MOS cell models; install iverilog or set IVERILOG/VVP.')
+    mux_tb = ROOT / 'integration/tests/control/DesignIoMuxTb.sv'
+    run([*compiler, '-g2012', '-s', 'DesignIoMuxTb', '-o', str(work / 'mux.vvp'),
+         'rtl/DesignIoMux.sv', str(mux_tb)], relocated, work / 'mux-compile.log', 60)
+    run([vvp, str(work / 'mux.vvp')], relocated, work / 'mux-run.log', 60)
     run([*compiler, '-g2012', '-s', 'FrameTechnologyTb', '-o', str(work / 'sim.vvp'),
          '-f', 'simulation.f', str(tb)], relocated, work / 'compile.log', 180)
     run([vvp, str(work / 'sim.vvp')], relocated, work / 'run.log', 60)

@@ -22,7 +22,7 @@ INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIB
 .PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test |  docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | mux-ppa | docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
@@ -86,3 +86,7 @@ docs-check:
 
 clean clean-dry-run:
 	$(PYTHON) -B scripts/clean_workspace.py --root "$(FRAME_ROOT)" $(if $(filter clean-dry-run,$@),--dry-run,)
+
+.PHONY: mux-ppa
+mux-ppa:
+	$(PYTHON) integration/scripts/mux_ppa.py

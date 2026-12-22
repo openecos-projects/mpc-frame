@@ -75,7 +75,7 @@ module FrameTop (
 
   DesignIoMux #(
     .IO_WIDTH(PAYLOAD_WIDTH), .DESIGN_COUNT(DESIGN_COUNT),
-    .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH)
+    .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH), .DESIGN_PRESENT(DESIGN_PRESENT)
   ) u_design_io_mux (
     .select_enable(selection_valid), .design_id(design_id),
     .designs_out(designs_io_out), .designs_oe(designs_io_oe),
