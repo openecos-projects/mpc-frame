@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from fixtures import ROOT
 import ecc_flow
+from ics55 import STANDARD_LIBRARY, STANDARD_MODELS
 from mux_ppa import bench, metrics
 
 
@@ -51,13 +52,33 @@ class EccProjectTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'mismatch'):
                 ecc_flow.verify(root, manifest, ['unlisted.lib'])
 
+    def frame_inputs(self, project, macros=()):
+        args = SimpleNamespace(assembly=project / 'assembly.json', libraries=project / 'libraries.json',
+                               optimization='diff_opt')
+        args.assembly.write_text(json.dumps({'reference': True, 'macros': macros}))
+        args.libraries.write_text(json.dumps({
+            'default_dependencies': [STANDARD_LIBRARY],
+            'libraries': [{'name': STANDARD_LIBRARY, 'functional': True,
+                           'sources': [f'integration/technology/cx55/{name}' for name in STANDARD_MODELS]}]
+        }))
+        return args
+
+    def test_signal_only_macro_cannot_be_implemented(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
+            project = Path(name)
+            (project / 'slot7.v').write_text(
+                "module Chip(input wire clock, reset, input wire [65:0] io_in, "
+                "output wire [65:0] io_out, io_oe); assign io_out = io_in; assign io_oe = '0; endmodule\n")
+            args = self.frame_inputs(project, [{'slot': 7, 'uid': 'a' * 32, 'cell': 'Chip', 'netlist': 'slot7.v'}])
+            with self.assertRaisesRegex(ValueError, 'LEF, Liberty and GDS'):
+                ecc_flow.frame(project, project / 'process', args)
+
     def test_frame_filelist(self):
         (ROOT / 'build').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
             project = Path(name)
-            args = SimpleNamespace(assembly=ROOT / 'integration/assembly.json',
-                                   libraries=ROOT / 'integration/libraries.json',
-                                   optimization='diff_opt')
+            args = self.frame_inputs(project)
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
             self.assertEqual(config['design']['top'], 'FrameTop')
             self.assertEqual(config['flow']['preset'], 'rtl2gds')
@@ -92,6 +113,25 @@ class EccProjectTest(unittest.TestCase):
             self.assertTrue((project / '001-run.log').is_file())
             self.assertTrue((project / '002-run.log').is_file())
             self.assertIn('--resume', cli.call_args.args[0])
+
+    def test_failed_implementation_still_collects_independent_evidence(self):
+        with tempfile.TemporaryDirectory() as temp, patch('ecc_flow.subprocess.run') as cli:
+            project = Path(temp)
+            flow = project / 'impl/home/flow.json'
+            flow.parent.mkdir(parents=True)
+            flow.write_text('{"steps": [{"name": "harden"}]}')
+            cli.side_effect = [SimpleNamespace(returncode=code) for code in (9, 0, 4, 6)]
+            with self.assertRaises(RuntimeError) as failed:
+                ecc_flow.run('ecc', project, '--resume', check_signoff=True)
+            self.assertEqual([call.args[0][1] for call in cli.call_args_list],
+                             ['run', 'status', 'report', 'signoff'])
+            self.assertEqual([line.split(',')[0] for line in str(failed.exception).splitlines()],
+                             ['ECC exited 9', 'ECC exited 4', 'ECC exited 6'])
+            self.assertTrue((project / '001-signoff.log').is_file())
+            cli.reset_mock()
+            cli.side_effect = [SimpleNamespace(returncode=0) for _ in range(2)]
+            ecc_flow.run('ecc', project, '--from', 'synthesis', '--to', 'synthesis')
+            self.assertEqual([call.args[0][1] for call in cli.call_args_list], ['run', 'status'])
 
     def test_signoff_is_an_independent_gate(self):
         with tempfile.TemporaryDirectory() as temp, patch('ecc_flow.subprocess.run') as cli:

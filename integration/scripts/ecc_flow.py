@@ -191,19 +191,45 @@ def initialise(project, ecc, root, inputs):
     return view
 
 
-def run(ecc, project, *options):
+def _collect(ecc, project, commands, errors):
+    # A blocked gate may make several ECC commands fail independently.
+    # Keep the original implementation failure first and record each log.
+    for command in commands:
+        try:
+            log = invoke(ecc, project, *command)
+            if '--plain' in command:
+                print(log.read_text().strip(), flush=True)
+        except (OSError, RuntimeError) as error:
+            errors.append(str(error))
+
+
+SIGNOFF_COMMANDS = (
+    ('report', 'checklist', '--workspace', 'impl', '--json'),
+    ('signoff', 'check', '--workspace', 'impl', '--plain'),
+)
+
+
+def run(ecc, project, *options, check_signoff=False):
+    errors = []
     try:
         invoke(ecc, project, 'run', '--workspace', 'impl', '--plain', *options)
-    finally:
-        if (project / 'impl/home/flow.json').is_file():
-            status = invoke(ecc, project, 'status', '--workspace', 'impl', '--plain')
-            print(status.read_text().strip(), flush=True)
+    except RuntimeError as error:
+        errors.append(str(error))
+    if (project / 'impl/home/flow.json').is_file():
+        _collect(ecc, project, [('status', '--workspace', 'impl', '--plain')], errors)
+        if check_signoff:
+            _collect(ecc, project, SIGNOFF_COMMANDS, errors)
+    elif check_signoff and not errors:
+        errors.append('ECC did not produce a workspace for signoff')
+    if errors:
+        raise RuntimeError('\n'.join(errors))
 
 
 def signoff(ecc, project):
-    invoke(ecc, project, 'report', 'checklist', '--workspace', 'impl', '--json')
-    log = invoke(ecc, project, 'signoff', 'check', '--workspace', 'impl', '--plain')
-    print(log.read_text())
+    errors = []
+    _collect(ecc, project, SIGNOFF_COMMANDS, errors)
+    if errors:
+        raise RuntimeError('\n'.join(errors))
 
 
 def main():
@@ -232,10 +258,9 @@ def main():
             if (digest(Path(ecc)) != recorded['ecc_sha256'] or str(root) != recorded['pdk_root']
                     or pdk_inputs(root) != recorded['pdk']):
                 parser.error('ECC or PDK inputs changed. Use a new run name.')
-            run(ecc, project, '--resume')
             flow = json.loads((project / 'impl/home/flow.json').read_text())
-            if any(step['name'] == 'harden' for step in flow['steps']):
-                signoff(ecc, project)
+            full = any(step['name'] == 'harden' for step in flow['steps'])
+            run(ecc, project, '--resume', check_signoff=full)
         return
     if project.exists():
         parser.error(f'project already exists: {project}. Use a fresh ECC_RUN or make ecc-resume.')
@@ -248,9 +273,7 @@ def main():
     if args.stage == 'check':
         return
     options = [] if args.stage == 'harden' else ['--from', 'synthesis', '--to', args.stage]
-    run(ecc, project, *options)
-    if args.stage == 'harden':
-        signoff(ecc, project)
+    run(ecc, project, *options, check_signoff=args.stage == 'harden')
     print(project)
 
 

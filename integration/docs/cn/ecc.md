@@ -23,7 +23,7 @@ make ecc-signoff ECC_RUN=chip01
 
 三个创建项目的命令可以独立使用。检查和综合的默认名称分别是 `reference-check` 和 `reference-synth`。完整流程及其查询命令默认使用 `reference`。更换输入或重跑时指定新的 `ECC_RUN`，避免覆盖已有证据。可传入 `ASSEMBLY` 和 `LIBRARIES`。综合限定到 synthesis，完整实现使用 `rtl2gds`。恢复中断的流程用 `make ecc-resume ECC_RUN=chip01`，它复用该项目的快照及运行范围，并核对 ECC 和 PDK。参数调整用项目目录下的 `ecc param set ... --workspace impl`。
 
-完整运行结束后自动执行 ECC 签核检查，质量门未通过时命令返回失败。每个项目在 `build/ecc/<ECC_RUN>/` 中保存 `ecc.toml`、`filelist.f`、`handoff/tapeout.lock.json`、`inputs.json` 和编号日志。Python 只准备工程、记录输入和调用 ECC。每次执行使用短的独立临时目录。进入项目可直接查看进度和失败详情。
+完整实现及其恢复运行只要生成了工作区，都会分别收集状态、检查清单和 ECC 签核结果。即使实现被质量门阻止，仍然记录后续检查的日志并保留原始失败。任一命令失败时整体返回失败。仅综合的运行不做物理签核。每个项目在 `build/ecc/<ECC_RUN>/` 中保存 `ecc.toml`、`filelist.f`、`handoff/tapeout.lock.json`、`inputs.json` 和编号日志。Python 只准备工程、记录输入和调用 ECC。每次执行使用短的独立临时目录。进入项目可直接查看进度和失败详情。
 
 ```sh
 cd build/ecc/chip01

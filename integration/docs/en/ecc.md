@@ -23,7 +23,7 @@ make ecc-signoff ECC_RUN=chip01
 
 The first three commands create independent projects. Check and synthesis default to `reference-check` and `reference-synth`. Implementation and its queries default to `reference`. Choose a fresh `ECC_RUN` for changed inputs or repeat runs to preserve previous evidence. Override `ASSEMBLY` and `LIBRARIES` as needed. Synthesis stops after the synthesis step. Implementation uses `rtl2gds`. To resume after interruption, run `make ecc-resume ECC_RUN=chip01`. It checks ECC and PDK inputs and reuses the existing snapshot and stage range. Use `ecc param set ... --workspace impl` in the project for parameter changes.
 
-After a complete run, the runner invokes the ECC signoff check and fails on an unmet quality gate. Each project under `build/ecc/<ECC_RUN>/` contains `ecc.toml`, `filelist.f`, `handoff/tapeout.lock.json`, `inputs.json` and numbered logs. Python prepares inputs, records the configuration and invokes ECC with a short private temporary directory. Inspect the run directly from its project.
+Full implementation and resume runs collect status, the checklist and ECC signoff separately once a workspace exists. A blocked implementation still records all available diagnostics. Any failure returns a nonzero result and the original error is reported first. Synthesis-only runs omit physical signoff. Each project under `build/ecc/<ECC_RUN>/` contains `ecc.toml`, `filelist.f`, `handoff/tapeout.lock.json`, `inputs.json` and numbered logs. Python prepares inputs, records the configuration and invokes ECC with a short private temporary directory. Inspect the run directly from its project.
 
 ```sh
 cd build/ecc/chip01
