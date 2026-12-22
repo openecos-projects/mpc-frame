@@ -25,6 +25,8 @@ The models come from [ICsprout55 525ac377](https://github.com/openecos-projects/
 
 The default `ics55-9t-basic` dependency combines signal-only 9THVT, 9TLVT and 9TSVT models. The functional view removes specify timing checks and connects their delayed_* inputs to the corresponding pins at zero delay. Internally inverted signals remain intact. Only identical UDP definitions merge. Netlists must match the cell interfaces and any declared library hashes.
 
+`make technology-test` runs the User Kit in an isolated directory to export RTL and simulate a 9T flip-flop and inverter netlist. It compares functional library digests, imports the package into slots 1 and 127, then checks RTL, gates and the relocated handoff. Assembly elaborates the direct `dut` instance in each test top and verifies the declared module. Standalone netlists without tests receive structural checks only.
+
 ## Contents and use
 
 | File | Purpose |

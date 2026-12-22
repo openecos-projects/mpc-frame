@@ -7,11 +7,34 @@ import shutil
 import sys
 
 from export_tapeout import export
-from integrate import generate, libraries
+from ics55 import STANDARD_LIBRARY, STANDARD_MODELS
+from integrate import integrate, libraries
 from mpc_macro.simulation import run
-from mpc_macro.macro_contract import cell_name, write_json
+from mpc_macro.macro_contract import cell_name, read_json, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def user_export(work, private, uid, available, verilator):
+    """Exercise the standalone User Kit and the importer with separate model copies."""
+    user = work / 'user'
+    shutil.copytree(ROOT / 'integration/tests/technology/macro', user)
+    shutil.copy2(private / 'macro.v', user / 'macro.v')
+    (user / 'models').mkdir()
+    for source in STANDARD_MODELS:
+        shutil.copy2(private / 'integration/technology/cx55' / source, user / source)
+    write_json(user / 'macro.json', {
+        'uid': uid, 'rtl': {'sources': ['MacroTop.sv']}, 'netlist': {'sources': ['macro.v']},
+        'tests': [{'name': 'cells', 'top': 'MacroTb', 'sources': ['MacroTb.sv']}],
+        'dependencies': [{'name': STANDARD_LIBRARY, 'sources': list(STANDARD_MODELS), 'functional': True}],
+    })
+    for command in ('export', 'netlist-check'):
+        run([sys.executable, '-m', 'mpc_macro.macro', '--root', str(user),
+             '--verilator', verilator, command], user, work / f'user-{command}.log', 240)
+    prepared = read_json(user / 'build/prepared/prepared.json')
+    assert prepared['dependencies'][0]['sha256'] == available[STANDARD_LIBRARY][0]
+    archive, = (user / 'dist').glob('*.tar')
+    shutil.copy2(archive, private / 'macro.tar')
 
 
 def main():
@@ -38,16 +61,13 @@ assign io_out[65:3] = 0;
 assign io_oe = reset ? 66'b0 : 66'h7;
 endmodule
 ''')
-    entry = {'uid': uid, 'cell': cell, 'netlist': 'macro.v'}
+    user_export(work, private, uid, available, args.verilator)
+    entry = {'uid': uid, 'cell': cell, 'netlist': 'macro.v', 'rtl_export': 'macro.tar'}
     manifest = private / 'assembly.json'
     write_json(manifest, {'reference': False,
                'macros': [{'slot': slot, **entry} for slot in (1, 127)]})
     generated = private / 'build/assembly'
-    generate(private, manifest, generated, available)
-    run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
-         '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME',
-         '--top-module', 'FrameTop', '-F', str(generated / 'simulation.f')],
-        private, work / 'macro-assembly-lint.log', 180)
+    integrate(private, manifest, generated, available, args.verilator, 240)
     package = export(private, manifest, private / 'build/handoff', available)
     relocated = work / 'relocated'
     shutil.copytree(package, relocated)

@@ -25,6 +25,8 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 
 默认依赖 `ics55-9t-basic` 合并 9THVT、9TLVT 和 9TSVT 的非电源端口模型。功能视图删除 specify 时序检查，把原由检查驱动的 delayed_* 输入零延时接回对应引脚，保留内部反相信号。仅合并完全相同的 UDP 定义。已有网表必须引用正确的单元及端口，显式声明的库依赖也必须匹配摘要。
 
+`make technology-test` 在独立目录调用 User Kit 导出 RTL 并仿真 9T 触发器和反相器网表，核对两侧功能库摘要，再把同一交付接入槽位 1 和 127，复测 RTL、网表及搬移后的交付。组装时会展开每个测试的直接子实例 `dut`，检查它绑定到清单指定的模块。没有提供测试的独立网表仅做结构检查。
+
 ## 文件与使用范围
 
 | 文件 | 用途 |

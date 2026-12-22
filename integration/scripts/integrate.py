@@ -15,7 +15,7 @@ from pathlib import Path
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
-from mpc_macro.svtools import declarations, emit, interface, netlist_text, parse_text
+from mpc_macro.svtools import check_test_dut, declarations, emit, interface, netlist_text, parse_text
 from mpc_macro.simulation import run, simulate
 from ics55 import model_text
 
@@ -70,6 +70,10 @@ def validate(directory: Path, available: dict) -> tuple[dict, dict]:
         if meta["cell"] not in own:
             raise MacroError(f"{view} does not define the declared macro cell")
         interface(text, meta["cell"], texts)
+        # Reject mismatched tests even when only assembling or exporting a handoff.
+        for test in meta["tests"]:
+            tb = child(directory, test["source"]).read_text(encoding="utf-8")
+            check_test_dut(tb, test["top"], meta["cell"], [text, *texts])
     return meta, selected
 
 

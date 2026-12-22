@@ -11,7 +11,7 @@ from pyslang import syntax
 from fixtures import ROOT, fixture, gate_netlist
 from mpc_macro.macro import initialize, prepare, export_rtl, netlist
 from mpc_macro.macro_contract import MacroError, cell_name, load_manifest, object_digest, read_json, write_json
-from mpc_macro.macro_package import archive, unpack, verify
+from mpc_macro.macro_package import archive, seal, unpack, verify
 from mpc_macro.svtools import interface, parse_group, parse_text, compile_tree, emit
 import integrate
 
@@ -50,6 +50,23 @@ class MacroContractTest(unittest.TestCase):
         write_json(plan, {'macros': [{'slot': 1, 'rtl_export': package.relative_to(self.root).as_posix()}]})
         return integrate.assembly(private, plan, available)[1][0]['artifact']
 
+
+    def test_misbound_test_from_external_export_is_rejected(self):
+        path = self.user / 'rtl/design.sv'
+        design = path.read_text()
+        path.write_text(design + design[design.index('module MacroTop'):].replace('MacroTop', 'OldTop'))
+        package = export_rtl(self.user, *prepare(self.user))
+        directory = self.root / 'external'
+        meta = unpack(package, directory)
+        tb = directory / meta['tests'][0]['source']
+        tb.write_text(tb.read_text().replace('MacroTop dut', 'OldTop dut'))
+        # Model an internally consistent export from a producer without the DUT check.
+        del meta['content_sha256']
+        seal(directory, meta)
+        external = self.root / 'external.tar'
+        archive(directory, external)
+        with self.assertRaisesRegex(MacroError, 'expected MacroTop, got OldTop'):
+            self.resolve_export(self.root / 'private', external, {})
 
     def test_optional_description_roundtrip_preserves_design_identity(self):
         manifest = read_json(self.user / 'macro.json')
