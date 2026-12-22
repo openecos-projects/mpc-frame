@@ -79,6 +79,42 @@ class EccDrcTest(unittest.TestCase):
             ecc_flow.main()
             start.assert_called_once_with('ecc', self.project, 'drc', resume=True)
 
+    def test_abstract_pll_requires_pinned_inputs_and_placed_macro(self):
+        import pll
+
+        self.gds.unlink()
+        self.merge.unlink()
+        self.write(self.project / 'inputs.json', {'pll': {'commit': pll.COMMIT, 'files': pll.FILES}})
+        with self.assertRaisesRegex(ValueError, 'inconsistent PLL'):
+            ecc_flow.check_drc(self.project)
+        self.write(self.project / 'handoff/tapeout.lock.json', {'pll': {'commit': pll.COMMIT}})
+        flow = json.loads(self.flow.read_text())
+        flow['steps'].append({'name': 'synthesis', 'directory': 'synth', 'state': 'Success'})
+        self.write(self.flow, flow)
+        for filename in ('timing.toml', 'ecc.toml'):
+            (self.project / filename).write_text('')
+        stats = self.project / 'impl/synth/feature/synthesis_stat.json'
+        instance = '- u_pll PLL_TOP + FIXED ( 100 200 ) N'
+        pins = ' '.join(f'( u_pll {pin} )' for pin in
+                        ['EN', 'BP', 'SELECT', 'REFCLK', 'CKOUT1', 'OD[0]', 'OD[1]',
+                         *(f'N[{i}]' for i in range(8))])
+        layout = (f'{instance}\n- VDD ( * AVDD ) ( * DVDD ) ( * DVDD_DRV )\n'
+                  f'- VSS ( * AVSS ) ( * DVSS ) ( * DVSS_DRV )\n{pins}\n')
+        self.layout.write_bytes(gzip.compress(layout.encode()))
+        with patch.object(pll, 'verify'):
+            self.write(stats, {'design': {'num_cells_by_type': {}}})
+            with self.assertRaisesRegex(ValueError, 'preserve'):
+                ecc_flow.check_drc(self.project)
+            self.write(stats, {'design': {'num_cells_by_type': {'PLL_TOP': 1}}})
+            summary = ecc_flow.check_drc(self.project)
+            self.assertFalse(summary['gds_verified'])
+            self.assertEqual(summary['pll'], instance)
+            self.assertNotIn('gds', summary)
+            for missing in ('u_pll PLL_TOP', 'AVDD', 'DVSS_DRV', 'REFCLK', 'N[5]', 'CKOUT1'):
+                with self.subTest(missing=missing), self.assertRaises(ValueError):
+                    self.layout.write_bytes(gzip.compress(layout.replace(missing, 'missing').encode()))
+                    ecc_flow.check_drc(self.project)
+
     def test_successful_process_with_bad_evidence_fails(self):
         for path, key, value in [
             (self.flow, ('steps', 2, 'state'), 'Incomplete'),

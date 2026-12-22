@@ -7,11 +7,14 @@ import gzip
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+
+import pll
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / 'integration/backend'
@@ -71,7 +74,7 @@ def pdk_view(root, project):
     return view
 
 
-def technology(view, chip, mapping_corner='MAX'):
+def technology(view, chip, mapping_corner='MAX', *, pll_views=None):
     # Retain the v2 exclusions and restrict clock gating to the explicit RTL
     # instances. ECC CTS rejects the automatically gated single-sink domains.
     excluded = ['BENCX*', 'DFFSRQX*', 'DFFSRX*', '*AO222*', '*2BB2*', '*AOI222*',
@@ -80,6 +83,9 @@ def technology(view, chip, mapping_corner='MAX'):
     lefs = [cell(vt, 'lef', 'basic.lef') for vt in LIBS]
     if chip:
         lefs.append('IP/IO/lef/IC055L_GPIO3P3V_CDG_6M.lef')
+
+    if pll_views:
+        lefs.append(str(pll_views / 'lef/PLL_TOP.lef'))
 
     def paths(items):
         return json.dumps([str(view / item) for item in items])
@@ -93,6 +99,10 @@ def technology(view, chip, mapping_corner='MAX'):
         libs = [cell(vt, 'liberty', f'{process}_basic_nldm.lib') for vt in LIBS]
         if chip:
             libs.append(f'IP/IO/liberty/ic055l_gpio3p3v_cdg_{io}_nldm.lib')
+        if pll_views:
+            # Pin data only. No path through the analog macro is characterized.
+            model = {'MAX': 'max', 'WCL': 'max', 'MIN': 'min', 'ML': 'min', 'TYP': 'typ'}[name]
+            libs.append(str(pll_views / f'lib/PLL_TOP_{model}.lib'))
         if name == mapping_corner:
             mapping = paths(libs)
         corners.append(f'  {{corner = "{name}", temperature = {temp}, path = {paths(libs)}}},')
@@ -116,7 +126,9 @@ liberty = [
 
 def frame(project, view, args):
     from export_tapeout import export, libraries
-    src = export(ROOT, args.assembly, project / 'handoff', libraries(ROOT, args.libraries))
+    enabled = getattr(args, 'reference_pll', False)
+    src = export(ROOT, args.assembly, project / 'handoff', libraries(ROOT, args.libraries),
+                 reference_pll=enabled)
     lock = json.loads((src / 'tapeout.lock.json').read_text())
     if any(slot['view'] == 'netlist' for slot in lock['slots']):
         raise ValueError('Hard macros require LEF, Liberty and GDS views. Signal-only handoff cannot implement them.')
@@ -135,6 +147,22 @@ def frame(project, view, args):
     for name in ('io.json', 'timing.toml'):
         shutil.copyfile(CONFIG / name, project / name)
     physical = (CONFIG / 'frame.toml').read_text()
+    if enabled:
+        timing = project / 'timing.toml'
+        # A primary root on the REFCLK sink would make ECC trace through
+        # the arc-less macro and claim CKOUT1 twice. Only CKOUT1 launches
+        # a second tree. The portable SDC retains both frequency ratios.
+        clocks = "create_clock -name pll_out -period 10.0 [get_pins u_pll/CKOUT1]\n"
+        marker = "create_clock -name frame_clock -period 20.0 [get_ports clock]\n"
+        text = timing.read_text()
+        if text.count(marker) != 1:
+            raise ValueError("PLL requires a 50 MHz board clock")
+        timing.write_text(text.replace(marker, marker + clocks))
+        # Shared 1.2 V rails for the abstract layout experiment only.
+        pins = {'VDD': ('AVDD', 'DVDD', 'DVDD_DRV'), 'VSS': ('AVSS', 'DVSS', 'DVSS_DRV')}
+        rules = [f'  {{net_name = "{net}", instance_pin_name = "{pin}", is_power = {str(net == "VDD").lower()}}},'
+                 for net, group in pins.items() for pin in group]
+        physical = physical.replace('global_connect = [', 'global_connect = [\n' + '\n'.join(rules))
     # ECC's IO-cell floorplan leaves external package pins without routing
     # shapes. Sizer's post-CTS global router requires a shape on each pin.
     skip = 'timing_optimization' if args.optimization == 'diff_opt' else 'diff_opt'
@@ -233,6 +261,31 @@ def signoff(ecc, project):
         raise RuntimeError('\n'.join(errors))
 
 
+def check_pll_layout(layout):
+    """Cross-check one placed PLL and its logical pin associations in ECC's DEF."""
+    instances = []
+    pins = set()
+    rails = {'VDD': set(), 'VSS': set()}
+    with gzip.open(layout, 'rt') as stream:
+        for line in stream:
+            if 'PLL_TOP' in line:
+                instances.append(line.strip())
+            if '( u_pll ' in line:
+                pins.update(re.findall(r'\( u_pll (\S+) \)', line))
+            if line.startswith(('- VDD ', '- VSS ')):
+                rails[line.split()[1]].update(re.findall(r'\( (?:\*|u_pll) (\S+) \)', line))
+    if len(instances) != 1 or not re.match(r'- u_pll PLL_TOP\s+\+ (?:FIXED|PLACED) ', instances[0]):
+        raise ValueError('expected one placed PLL_TOP u_pll in the filled DEF')
+    expected = {'REFCLK', 'CKOUT1', 'EN', 'BP', 'SELECT', 'OD[0]', 'OD[1]'}
+    expected.update(f'N[{i}]' for i in range(8))
+    if expected - pins:
+        raise ValueError(f'missing PLL signal pins: {sorted(expected - pins)}')
+    for rail, names in [('VDD', {'AVDD', 'DVDD', 'DVDD_DRV'}), ('VSS', {'AVSS', 'DVSS', 'DVSS_DRV'})]:
+        if not names <= rails[rail]:
+            raise ValueError(f'incomplete PLL supply mapping on {rail}')
+    return instances[0]
+
+
 def check_drc(project):
     """Verify the ECC run and its filled DEF. GDS merge is a separate integrity check."""
     workspace = project / 'impl'
@@ -273,18 +326,32 @@ def check_drc(project):
     if gates != ['pass']:
         raise ValueError('ECC quality.drc.clean gate did not pass')
 
-    gds = filler / 'output/FrameTop_filler.gds'
-    merge = json.loads((filler / 'output/FrameTop_filler.merge.json').read_text())
-    if (merge['status'] != 'complete' or merge['missing_count'] != 0 or merge['merged_count'] <= 0
-            or not gds.stat().st_size or digest(gds) != merge['gds_sha256']):
-        raise ValueError('Incomplete or inconsistent ECC GDS merge')
-    return {
-        'violations': count, 'active_nets_connected': True, 'merged_definitions': merge['merged_count'],
-        'checked_def': str(layout.relative_to(project)), 'gds': str(gds.relative_to(project)),
-        'gds_sha256': merge['gds_sha256'],
-        'sha256': {str(path.relative_to(project)): digest(path) for path in
-                   (layout, report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json')},
-    }
+    inputs = json.loads((project / 'inputs.json').read_text())
+    lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
+    evidence = [layout, report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json']
+    summary = {'violations': count, 'active_nets_connected': True,
+               'checked_def': str(layout.relative_to(project))}
+    if 'pll' in inputs or 'pll' in lock:
+        if (inputs.get('pll') != {'commit': pll.COMMIT, 'files': pll.FILES}
+                or lock.get('pll', {}).get('commit') != pll.COMMIT):
+            raise ValueError('inconsistent PLL input and handoff records')
+        pll.verify(project / 'handoff/pll')
+        stats = completed('synthesis') / 'feature/synthesis_stat.json'
+        if json.loads(stats.read_text())['design']['num_cells_by_type'].get('PLL_TOP') != 1:
+            raise ValueError('ECC synthesis did not preserve one PLL_TOP')
+        summary.update(scope='filled_def_with_abstract_pll', pll=check_pll_layout(layout),
+                       pll_commit=pll.COMMIT, gds_verified=False)
+        evidence.extend([stats, project / 'timing.toml', project / 'ecc.toml'])
+    else:
+        gds = filler / 'output/FrameTop_filler.gds'
+        merge = json.loads((filler / 'output/FrameTop_filler.merge.json').read_text())
+        if (merge['status'] != 'complete' or merge['missing_count'] != 0 or merge['merged_count'] <= 0
+                or not gds.stat().st_size or digest(gds) != merge['gds_sha256']):
+            raise ValueError('Incomplete or inconsistent ECC GDS merge')
+        summary.update(merged_definitions=merge['merged_count'], gds=str(gds.relative_to(project)),
+                       gds_sha256=merge['gds_sha256'])
+    summary['sha256'] = {str(path.relative_to(project)): digest(path) for path in evidence}
+    return summary
 
 
 def implement(ecc, project, stage, *, resume=False):
@@ -301,7 +368,8 @@ def implement(ecc, project, stage, *, resume=False):
     if stage == 'drc':
         result = check_drc(project)
         summary.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
-        print(f'ECC DRC CLEAN: 0 violations on filled DEF. Evidence: {summary}')
+        scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
+        print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
 
 
 def main():
@@ -309,6 +377,7 @@ def main():
     parser.add_argument('--assembly', type=Path, default=ROOT / 'integration/assembly.json')
     parser.add_argument('--libraries', type=Path, default=ROOT / 'integration/libraries.json')
     parser.add_argument('--name', default='reference')
+    parser.add_argument('--reference-pll', action='store_true')
     parser.add_argument('--optimization', choices=('diff_opt', 'timing_optimization'),
                         default='diff_opt')
     parser.add_argument('--stage', default='harden',
@@ -330,6 +399,8 @@ def main():
             if (digest(Path(ecc)) != recorded['ecc_sha256'] or str(root) != recorded['pdk_root']
                     or pdk_inputs(root) != recorded['pdk']):
                 parser.error('ECC or PDK inputs changed. Use a new run name.')
+            if 'pll' in recorded:
+                pll.verify(project / 'handoff/pll')
             flow = json.loads((project / 'impl/home/flow.json').read_text())
             # ECC persists only the requested step range in this workspace.
             stage = flow['steps'][-1]['name']
@@ -340,7 +411,13 @@ def main():
     inputs = pdk_inputs(root)
     view = initialise(project, ecc, root, inputs)
     config = frame(project, view, args)
-    (project / 'ecc.toml').write_text(config + technology(view, True))
+    views = project / 'handoff/pll' if args.reference_pll else None
+    if views:
+        pll.verify(views)
+        metadata = json.loads((project / 'inputs.json').read_text())
+        metadata['pll'] = {'commit': pll.COMMIT, 'files': pll.FILES}
+        (project / 'inputs.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n')
+    (project / 'ecc.toml').write_text(config + technology(view, True, pll_views=views))
     invoke(ecc, project, 'version')
     print(invoke(ecc, project, 'check', '--plain').read_text())
     if args.stage == 'check':

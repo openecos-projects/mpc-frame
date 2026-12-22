@@ -1,0 +1,46 @@
+"""PLL configuration is opt-in and its integration views must stay pinned."""
+import hashlib
+from pathlib import Path
+import tempfile
+import tomllib
+import unittest
+from unittest.mock import patch
+
+from fixtures import ROOT
+import pll
+import ecc_flow
+from export_tapeout import export
+from mpc_macro.macro_contract import MacroError
+
+
+class ReferencePllTest(unittest.TestCase):
+    def test_unavailable_reference_slot(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
+            path = Path(tmp)
+            manifest = path / 'manifest.json'
+            manifest.write_text('{"reference":false,"macros":[]}')
+            with self.assertRaisesRegex(MacroError, 'requires the reference SoC'):
+                export(ROOT, manifest, path / 'out', {}, reference_pll=True)
+
+    def test_pinned_views(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
+            path = Path(tmp)
+            stub = path / 'test.v'
+            with patch.object(pll, 'FILES', {stub.name: hashlib.sha256(b'original').hexdigest()}):
+                with self.assertRaisesRegex(ValueError, 'PLL_V02p2'):
+                    pll.verify(path)
+                stub.write_bytes(b'original')
+                self.assertEqual(pll.verify(path), path)
+                stub.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'PLL_V02p2'):
+                    pll.verify(path)
+
+    def test_abstract_profile(self):
+        profile = tomllib.loads(ecc_flow.technology(Path('/pdk'), True, pll_views=Path('/pll')))
+        views = profile['pdk']['overrides']
+        self.assertEqual(views['lefs'][-1], '/pll/lef/PLL_TOP.lef')
+        self.assertEqual(views['libs'][-1], '/pll/lib/PLL_TOP_max.lib')
+        self.assertFalse(any('PLL_TOP' in name for name in views['gds']))
+        corners = profile['params']['sta']['liberty']
+        self.assertEqual([c['path'][-1] for c in corners],
+                         [f'/pll/lib/PLL_TOP_{v}.lib' for v in ('max', 'max', 'typ', 'min', 'min')])
