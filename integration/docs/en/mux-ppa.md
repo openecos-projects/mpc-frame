@@ -20,4 +20,6 @@ The default label is `reference`. To evaluate another implementation use `python
 
 Unused inputs are tied low. The five corners are SS 1.08 V at 125 °C and −40 °C, TT 1.20 V at 25 °C and FF 1.32 V at −40 °C and 125 °C. The [timing inputs](../../backend/mux.toml) declare a separate budget clock with a 10 ns period, maximum input and output delays of 2 ns and 1 ns, zero minimum delays and a 10 fF output load. Explicit setup and hold constraints use one and zero cycles respectively. ECC includes clock uncertainty. Short combinational interface paths may violate this hold budget.
 
+Each run reads the RTL and timing constraints once and builds one wrapper per case. The 15 projects use the same input snapshot. Edits during the run take effect on the next run.
+
 Inspect `build/ecc/mux/<label>/summary.json` and each case and corner's `impl/`. Metrics include mapped area in µm², cell count, netlist digest, setup and hold slack in ns and counts of capacitance, fanout and transition violations. Missing STA, invalid single-cycle timing, negative slack or electrical violations fail the command. The runner saves results incrementally. A complete run has 15 entries. The measurement excludes routed RC, pads and measured switching. ECC synthesis STA supplies no power result. For whole-chip power use ECC power_analysis in the physical flow.

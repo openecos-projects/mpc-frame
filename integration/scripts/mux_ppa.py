@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
-import shutil
+import hashlib
 import sys
 
 from ecc_flow import (CONFIG, CORNERS, ROOT, digest, environment, initialise,
@@ -70,19 +70,22 @@ def main():
     inputs = pdk_inputs(root)
     out = ROOT / 'build/ecc/mux' / args.label
     out.mkdir(parents=True, exist_ok=False)
-    info = {'rtl_sha256': digest(args.rtl), 'script_sha256': digest(Path(__file__)),
-            'timing_sha256': digest(CONFIG / 'mux.toml'), 'cases': {}}
+    # A run spans 15 projects. All of them must use the exact bytes hashed here.
+    rtl = args.rtl.read_bytes()
+    timing = (CONFIG / 'mux.toml').read_bytes()
+    info = {'rtl_sha256': hashlib.sha256(rtl).hexdigest(), 'script_sha256': digest(Path(__file__)),
+            'timing_sha256': hashlib.sha256(timing).hexdigest(), 'cases': {}}
     failed = []
     for name, slots in CASES.items():
-        case = {'slots': slots, 'corners': {}}
+        wrapper = bench(slots, not args.legacy).encode()
+        case = {'slots': slots, 'corners': {}, 'wrapper_sha256': hashlib.sha256(wrapper).hexdigest()}
         info['cases'][name] = case
         for corner, _, process, _ in CORNERS:
             project = out / name / corner
             view = initialise(project, ecc, root, inputs)
-            shutil.copyfile(args.rtl, project / 'DesignIoMux.sv')
-            shutil.copyfile(CONFIG / 'mux.toml', project / 'timing.toml')
-            (project / 'MuxBench.sv').write_text(bench(slots, not args.legacy))
-            case['wrapper_sha256'] = digest(project / 'MuxBench.sv')
+            (project / 'DesignIoMux.sv').write_bytes(rtl)
+            (project / 'timing.toml').write_bytes(timing)
+            (project / 'MuxBench.sv').write_bytes(wrapper)
             (project / 'filelist.f').write_text('DesignIoMux.sv\nMuxBench.sv\n')
             (project / 'ecc.toml').write_text("""[design]
 name = "MuxBench"
