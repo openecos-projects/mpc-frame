@@ -1,0 +1,25 @@
+{
+  "corner": {"master": "PCORNER"},
+  "signal_masters": ["PDISDU", "PDBSDU", "POSCXFR"],
+  "power_groups": [{
+    "name": "frame_supplies",
+    "min_groups_per_side": 1,
+    "max_spacing_micron": 1000.0,
+    "members": [
+      {"master": "PVDD1", "role": "PVDD1", "pin": "VDD",  "net_pattern": ["VDD"]},
+      {"master": "PVSS1", "role": "PVSS1", "pin": "VSS",  "net_pattern": ["VSS"]},
+      {"master": "PVSS2", "role": "PVSS2", "pin": "VSSD", "net_pattern": ["VSSIO"]},
+      {"master": "PVDD2", "role": "PVDD2", "pin": "VDDD", "net_pattern": ["VDDIO"]}
+    ]
+  }],
+  "ring_cells": [{"master": "PVDDPOC", "count": 1}],
+  "filler_masters": [
+    {"master": "PFILL10",   "width_micron": 10.0},
+    {"master": "PFILL5",    "width_micron": 5.0},
+    {"master": "PFILL1",    "width_micron": 1.0},
+    {"master": "PFILL01",   "width_micron": 0.1},
+    {"master": "PFILL001",  "width_micron": 0.01},
+    {"master": "PFILL0005", "width_micron": 0.005},
+    {"master": "PFILL0001", "width_micron": 0.001}
+  ]
+}

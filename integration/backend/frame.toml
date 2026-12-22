@@ -1,0 +1,52 @@
+# FrameTop with the CDG signal and supply ring. Geometry in micrometres.
+[params.floorplan]
+core_margin = [140, 140]
+core_util = 0.16
+
+[params.floorplan.io_placer]
+mode = "io_cell"
+io_layer_list = ["MET2", "MET3", "MET4", "MET5"]
+
+[params.floorplan.io_placer.io_cell]
+definition_file_path = "@IO_DEFINITION@"
+power.target_group_spacing = 1000.0
+auto_resize.enable = true
+
+[params.floorplan.pdn_generator]
+core_power_net = "VDD"
+core_ground_net = "VSS"
+global_connect = [
+  {net_name = "VDD", instance_pin_name = "VDD", is_power = true},
+  {net_name = "VDD", instance_pin_name = "VNW", is_power = true},
+  {net_name = "VSS", instance_pin_name = "VSS", is_power = false},
+  {net_name = "VSS", instance_pin_name = "VPW", is_power = false},
+  {net_name = "VDDIO", instance_pin_name = "VDDD", is_power = true},
+  {net_name = "VSSIO", instance_pin_name = "VSSD", is_power = false},
+  {net_name = "POC", instance_pin_name = "POC", is_power = false}
+]
+io_core_connect = {enable = true, nets = ["VDD", "VSS"], pin_layers = ["MET3", "MET4", "MET5", "T4M2", "RDL"], min_contacts_per_port = 2, fail_on_unresolved = true}
+# The CDG core supplies have access on the lower metals.
+stripe = [
+  {routing_layer_name = "MET3", width_micron = 1.0, pitch_micron = 10.8, offset_micron = 0.0},
+  {routing_layer_name = "MET4", width_micron = 1.0, pitch_micron = 10.0, offset_micron = 0.5},
+  {routing_layer_name = "MET5", width_micron = 1.0, pitch_micron = 16.0, offset_micron = 0.5},
+  {routing_layer_name = "T4M2", width_micron = 6.0, pitch_micron = 16.0, offset_micron = 0.5},
+  {routing_layer_name = "RDL", width_micron = 35.0, pitch_micron = 90.0, offset_micron = 50.0}
+]
+connect_layers = [
+  {bottom_routing_layer_name = "MET1", top_routing_layer_name = "MET4"},
+  {bottom_routing_layer_name = "MET3", top_routing_layer_name = "MET4"},
+  {bottom_routing_layer_name = "MET4", top_routing_layer_name = "MET5"},
+  {bottom_routing_layer_name = "MET5", top_routing_layer_name = "T4M2"},
+  {bottom_routing_layer_name = "T4M2", top_routing_layer_name = "RDL"}
+]
+
+[params.step.placement.place]
+num_threads = 8
+
+[params.cts]
+root_input_slew = "0.08"
+
+[params.emir]
+technology_file_path = "@RC_TECH@"
+supply_ground_pins = {VDD = "VSS", VDDIO = "VSSIO", VDDD = "VSSD"}

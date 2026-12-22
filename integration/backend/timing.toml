@@ -1,0 +1,16 @@
+# Reference board, 50 MHz. ECC supplies corner-dependent loads and uncertainty.
+primary_clocks = '''
+create_clock -name frame_clock -period 20.0 [get_ports clock]
+'''
+generated_clocks = ''
+clock_groups = ''
+io_constraints = '''
+set_input_transition 0.2 [get_ports {clock reset user_io*}]
+set_input_delay 2.0 -max -clock frame_clock [get_ports reset]
+set_input_delay -0.1 -min -clock frame_clock [get_ports reset]
+set_input_delay 2.0 -max -clock frame_clock [get_ports user_io*]
+set_input_delay -0.1 -min -clock frame_clock [get_ports user_io*]
+set_output_delay 1.0 -max -clock frame_clock [get_ports user_io*]
+set_output_delay -0.1 -min -clock frame_clock [get_ports user_io*]
+'''
+timing_exceptions = ''

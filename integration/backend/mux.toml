@@ -1,0 +1,16 @@
+primary_clocks = '''
+create_clock -name budget -period 10 [get_ports budget_clock]
+'''
+generated_clocks = ''
+clock_groups = ''
+io_constraints = '''
+set_input_delay 2.0 -max -clock budget [get_ports {enable sel* data_i* oe_i*}]
+set_input_delay 0 -min -clock budget [get_ports {enable sel* data_i* oe_i*}]
+set_output_delay 1.0 -max -clock budget [all_outputs]
+set_output_delay 0 -min -clock budget [all_outputs]
+set_load 0.01 [all_outputs]
+'''
+timing_exceptions = '''
+set_multicycle_path 1 -setup -end -from [all_inputs] -to [all_outputs]
+set_multicycle_path 0 -hold -end -from [all_inputs] -to [all_outputs]
+'''

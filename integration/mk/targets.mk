@@ -22,7 +22,7 @@ INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIB
 .PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | mux-ppa | docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' '  ECC_RUN=NAME make ecc-check | ecc-synth | ecc-backend | ecc-status | ecc-resume | ecc-signoff' '  make mux-ppa [MUX_LABEL=NAME]' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
@@ -87,6 +87,22 @@ docs-check:
 clean clean-dry-run:
 	$(PYTHON) -B scripts/clean_workspace.py --root "$(FRAME_ROOT)" $(if $(filter clean-dry-run,$@),--dry-run,)
 
-.PHONY: mux-ppa
+# ECC owns all implementation and analysis stages. Preserve each named run.
+ecc-check: ECC_RUN ?= reference-check
+ecc-synth: ECC_RUN ?= reference-synth
+ECC_RUN ?= reference
+ECC_OPT ?= diff_opt
+ECC_FLOW = $(PYTHON) integration/scripts/ecc_flow.py --name "$(ECC_RUN)" --optimization "$(ECC_OPT)" --assembly "$(ASSEMBLY)" --libraries "$(LIBRARIES)"
+MUX_LABEL ?= reference
+
+.PHONY: ecc-check ecc-synth ecc-backend ecc-status ecc-resume ecc-signoff mux-ppa
+ecc-check:
+	$(ECC_FLOW) --stage check
+ecc-synth:
+	$(ECC_FLOW) --stage synthesis
+ecc-backend:
+	$(ECC_FLOW) --stage harden
+ecc-status ecc-resume ecc-signoff:
+	$(ECC_FLOW) --stage $(@:ecc-%=%)
 mux-ppa:
-	$(PYTHON) integration/scripts/mux_ppa.py
+	$(PYTHON) integration/scripts/mux_ppa.py --label "$(MUX_LABEL)"
