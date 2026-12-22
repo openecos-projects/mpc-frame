@@ -294,6 +294,8 @@ def main() -> int:
             for target in ("integrate", "manifest-test", "control-test", "io-contention-test", "macro-e2e-test"):
                 runner.make(f"root/{target}", target, runner.log_root / "root" / f"{target}.log")
             if args.mode == "full":
+                if os.environ.get("REFERENCE_PLL") == "1":
+                    runner.make("root/pll-test", "pll-test", runner.log_root / "root/pll-test.log")
                 runner.reference()
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
