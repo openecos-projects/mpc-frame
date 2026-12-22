@@ -35,9 +35,9 @@ module FramePllControl (
     else start_sync <= {start_sync[0], 1'b1};
 
   // Cross one level (100 MHz / 16) back to the always-running domain.
-  // Latch loss until the next external reset, including loss before release.
+  // Clear on a live edge so the synchronizer drives data, not async reset.
   logic [3:0] heartbeat;
-  always_ff @(posedge pll_clock or negedge start_sync[1])
+  always_ff @(posedge pll_clock)
     if (!start_sync[1]) heartbeat <= '0;
     else heartbeat <= heartbeat + 1'b1;
 
@@ -67,5 +67,6 @@ module FramePllControl (
     if (!run) release_pipe <= '0;
     else release_pipe <= {release_pipe[2:0], 1'b1};
   assign gate_enable = run && release_pipe[1];
-  assign slot_reset = !run || !release_pipe[3];
+  // Both reset edges must have arrived. Only local flops release reset.
+  assign slot_reset = ~&release_pipe[3:2];
 endmodule
