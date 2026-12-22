@@ -1,0 +1,42 @@
+# 用 ECC 实现 FrameTop
+
+[English](../en/ecc.md)
+
+默认的 [assembly.json](../../assembly.json) 启用槽位 0 的 reference SoC，包含实际时钟门、CDG IO 与外接存储器接口。ECC 直接读取 [CX55 交付](tapeout.md) 中的综合源文件和工艺单元端口声明。仿真模型和加速存储器不参与综合。使用信号网表视图的客户硬宏缺少完整的 LEF、Liberty 和 GDS 绑定，入口会拒绝这种配置。支持与框架一起综合的 RTL 视图。
+
+## 环境
+
+1. 运行 `make setup`。验证环境使用 Python 3.12。
+2. 准备 [ECOS 安装器的 CLI nightly](https://github.com/openecos-projects/ecos-installer/releases/tag/v0.1.0-nightly.20261222) 和配套 OSS CAD Suite。让 `ecc` 位于 PATH，或用 `ECC` 指向它。使用解包目录时，设置 `CHIPCOMPILER_OSS_CAD_DIR`、`CHIPCOMPILER_ECC_SIZER_ROOT`、`CHIPCOMPILER_KEPLER_FORMAL_ROOT`。保证布局工具可以访问 CUDA 设备。日志中的 `ecc version` 和发行包 `ecos-manifest.toml` 一起标识工具版本。
+3. 将 `ICS55_PDK_ROOT` 指向 [ICsprout55 主线提交 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33)。按 PDK 的发布清单补齐 9T SVT、LVT、HVT 的 BASIC NLDM 和 GDS，以及 CDG IO 和 PAD 的 GDS。运行前会检查[固定输入](../../backend/pdk.sha256)和发布文件摘要。工程的 `process/` 用符号链接提供 ECC 所需的 RC 文件路径，保留原 PDK 目录结构。
+4. 将本机路径保存在环境变量或忽略的 `.local/env.sh` 中。各命令在仓库根目录执行。
+
+## 运行
+
+```sh
+make ecc-check
+make ecc-synth
+make ecc-backend ECC_RUN=chip01
+make ecc-status ECC_RUN=chip01
+make ecc-signoff ECC_RUN=chip01
+```
+
+三个创建项目的命令可以独立使用。检查和综合的默认名称分别是 `reference-check` 和 `reference-synth`。完整流程及其查询命令默认使用 `reference`。更换输入或重跑时指定新的 `ECC_RUN`，避免覆盖已有证据。可传入 `ASSEMBLY` 和 `LIBRARIES`。综合限定到 synthesis，完整实现使用 `rtl2gds`。恢复中断的流程用 `make ecc-resume ECC_RUN=chip01`，它复用该项目的快照及运行范围，并核对 ECC 和 PDK。参数调整用项目目录下的 `ecc param set ... --workspace impl`。
+
+完整运行结束后自动执行 ECC 签核检查，质量门未通过时命令返回失败。每个项目在 `build/ecc/<ECC_RUN>/` 中保存 `ecc.toml`、`filelist.f`、`handoff/tapeout.lock.json`、`inputs.json` 和编号日志。Python 只准备工程、记录输入和调用 ECC。每次执行使用短的独立临时目录。进入项目可直接查看进度和失败详情。
+
+```sh
+cd build/ecc/chip01
+ecc status --workspace impl --plain
+ecc report checklist --workspace impl --json
+ecc signoff check --workspace impl --plain
+```
+
+## 约束与范围
+
+- [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。交付包中独立的 10 ns SDC 模板不参与此流程。
+- [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 预留 140 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。
+- 主线 LEF 的 PFILL2 宽 2 µm，POC 只覆盖一侧的 1 µm。IO 填充列表改用 PFILL1 覆盖这类间隙，保留 PVDDPOC 和独立的 POC 网络。
+- 默认 `ECC_OPT=diff_opt` 使用 ECC 的布局后优化、diff_sizing、CTS 和合法化。IO 环模式下外部端口在 DEF 中缺少独立布线形状，CTS 后的 Sizer 在 clock 端口报 GRT-0042。该配置省略 `timing_optimization`，因此缺少该步骤的建立、保持和电气修复。要复现 Sizer 路径，使用 `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`。
+- 综合映射使用 SS 1.08 V、125 °C。布线后计划用 SS 两温度配 Cworst 和 RCworst、TT 25 °C 配 TYPICAL、FF 两温度配 Cbest 和 RCbest，共九组。两温度为 −40 °C 和 125 °C。IO 供电分别为 2.97、3.30、3.63 V。芯片功耗和电源分析只取 ECC 的 power_analysis 和 emir 结果。
+- 逐项查看 `impl/home/flow.json`、各步骤的 `log/`、`feature/`、`report/` 和签核检查。布线器内部违规统计、GDS 合并、LVS、DRC、天线、等价性和提取后时序各自独立。结果只覆盖实际完成的检查和相应输入。保留失败、未运行、缺少规则和无模型项目。未覆盖代工厂签核。

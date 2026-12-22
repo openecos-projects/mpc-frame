@@ -18,6 +18,7 @@ make tapeout-export
 integration/
   assembly.json          宏输入、槽位和可选视图
   libraries.json         工艺功能模型及默认依赖
+  backend/               ECC 工程、时序和 IO 环配置
   rtl/                   FrameTop、时钟复位和 IO 控制
   scripts/               集成、流片导出与回归工具
   tests/                 框架和宏包兼容性测试
@@ -31,4 +32,4 @@ dist/                    顶层交付包（不提交）
 
 根目录 Makefile 是开发者入口。使用 `make` 查看命令；`make clean-dry-run` 预览清理，`make clean` 清除构建和缓存，保留输入、交付包及工具。提交前运行 `git add -A` 和 `make source-tree-check docs-check`。本仓库不维护 User Kit 发布分支，也不向用户仓库同步文件。
 
-[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md) · [IO 复用器 PPA](integration/docs/cn/mux-ppa.md)
+[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md) · [IO 复用器 PPA](integration/docs/cn/mux-ppa.md) · [ECC 后端](integration/docs/cn/ecc.md)

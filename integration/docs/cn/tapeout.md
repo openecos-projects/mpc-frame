@@ -43,6 +43,8 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 
 ## 后端边界
 
+[ECC 后端](ecc.md)直接使用板级时序约束。以下内容说明逻辑交付包及独立 SDC 模板的使用边界。
+
 后端在 read/link 后、compile 前运行 `constraints/preserve_macros.tcl`。核对硬宏实例、LEF、Liberty、Verilog 端口方向、IO 驱动档位和时钟传播。保护封装到 pad 的外部网络，常量用 tie 单元实现并检查扇出。供电、宏物理视图、布局布线和签核由后端管理。
 
 SDC 初始周期 10 ns，最大输入和输出延迟分别为 2 ns 和 1 ns。按板级要求设置 `FRAME_CLOCK_PERIOD_NS`、`FRAME_INPUT_MAX_NS`、`FRAME_OUTPUT_MAX_NS`、`FRAME_IO_MIN_NS`、`FRAME_INPUT_TRANSITION_NS` 和 `FRAME_OUTPUT_LOAD_PF`。复位释放从上升沿控制逻辑发射，需按实际门控时钟检查。模板不自动切断复位、CDC 或载荷路径。独立重载网表、约束和寄生参数，核对 RC 单位、未约束端点、建立与保持、IO/OE 和电气限制。[复用器 PPA](mux-ppa.md) 只评估局部组合逻辑。

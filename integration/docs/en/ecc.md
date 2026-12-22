@@ -1,0 +1,42 @@
+# Implementing FrameTop with ECC
+
+[中文说明](../cn/ecc.md)
+
+The default [assembly](../../assembly.json) uses the slot 0 reference SoC with its clock gate, CDG pads and external memory interfaces. ECC reads the synthesis sources and process port declarations in the [CX55 handoff](tapeout.md). Simulation models and accelerated memory are excluded. RTL slots can synthesize with the frame. The runner rejects signal-only hard macros because their LEF, Liberty and GDS views are unbound.
+
+## Environment
+
+1. Run `make setup`. The validation environment uses Python 3.12.
+2. Prepare the [ECOS installer CLI nightly](https://github.com/openecos-projects/ecos-installer/releases/tag/v0.1.0-nightly.20261222) and its OSS CAD Suite. Put `ecc` on PATH or set `ECC` to the executable. For an unpacked bundle set `CHIPCOMPILER_OSS_CAD_DIR`, `CHIPCOMPILER_ECC_SIZER_ROOT` and `CHIPCOMPILER_KEPLER_FORMAL_ROOT`. Make a CUDA device available to placement. Use both the `ecc version` log and the release's `ecos-manifest.toml` to identify the build.
+3. Set `ICS55_PDK_ROOT` to [ICsprout55 mainline commit 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33). Install the BASIC NLDM and GDS releases for 9T SVT, LVT and HVT, and the CDG IO and PAD GDS files. The runner verifies [pinned inputs](../../backend/pdk.sha256) and release file hashes. Symlinks under each project's `process/` expose the RC files at ECC's expected paths and leave the PDK unchanged.
+4. Keep local paths in environment variables or the ignored `.local/env.sh`. Run the following commands at the repository root.
+
+## Running the flow
+
+```sh
+make ecc-check
+make ecc-synth
+make ecc-backend ECC_RUN=chip01
+make ecc-status ECC_RUN=chip01
+make ecc-signoff ECC_RUN=chip01
+```
+
+The first three commands create independent projects. Check and synthesis default to `reference-check` and `reference-synth`. Implementation and its queries default to `reference`. Choose a fresh `ECC_RUN` for changed inputs or repeat runs to preserve previous evidence. Override `ASSEMBLY` and `LIBRARIES` as needed. Synthesis stops after the synthesis step. Implementation uses `rtl2gds`. To resume after interruption, run `make ecc-resume ECC_RUN=chip01`. It checks ECC and PDK inputs and reuses the existing snapshot and stage range. Use `ecc param set ... --workspace impl` in the project for parameter changes.
+
+After a complete run, the runner invokes the ECC signoff check and fails on an unmet quality gate. Each project under `build/ecc/<ECC_RUN>/` contains `ecc.toml`, `filelist.f`, `handoff/tapeout.lock.json`, `inputs.json` and numbered logs. Python prepares inputs, records the configuration and invokes ECC with a short private temporary directory. Inspect the run directly from its project.
+
+```sh
+cd build/ecc/chip01
+ecc status --workspace impl --plain
+ecc report checklist --workspace impl --json
+ecc signoff check --workspace impl --plain
+```
+
+## Constraints and scope
+
+- The [timing inputs](../../backend/timing.toml) specify a 50 MHz board clock, input delays of 2 ns maximum and −0.1 ns minimum, output delays of 1 ns maximum and −0.1 ns minimum, and a 0.2 ns input transition. ECC supplies loads and clock uncertainty. No manually added reset or CDC exceptions apply. The handoff's separate 10 ns SDC template is unused here.
+- The [physical configuration](../../backend/frame.toml) reserves 140 µm for the [IO ring](../../backend/io.json) with 16% target core utilization. The RTL clock gate remains explicit. Excluding additional CKGT mapping avoids automatic single-sink domains that fail CTS.
+- The mainline PFILL2 LEF spans 2 µm with POC on only 1 µm at one edge. The IO filler list uses PFILL1 for those gaps and keeps PVDDPOC and a separate POC net.
+- The default `ECC_OPT=diff_opt` runs ECC post-placement optimization, diff_sizing, CTS and legalization. In IO-cell mode, external ports lack separate routing shapes in the DEF. Post-CTS Sizer stops on the clock port with GRT-0042. This configuration omits `timing_optimization` and its setup, hold and electrical repairs. Reproduce the Sizer path with `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`.
+- Synthesis maps at SS 1.08 V, 125 °C. The post-route plan pairs both SS temperatures with Cworst and RCworst, TT at 25 °C with TYPICAL, and both FF temperatures with Cbest and RCbest. The two temperatures are −40 °C and 125 °C. IO supplies are 2.97, 3.30 and 3.63 V respectively. This gives nine analysis combinations. Use ECC power_analysis and emir for whole-chip power and grid results.
+- Inspect `impl/home/flow.json`, the step `log/`, `feature/`, `report/` directories and ECC signoff gates. Router violation counts, GDS merge, LVS, DRC, antenna, equivalence and extracted timing are separate checks. Limit conclusions to completed checks on the recorded inputs. Record failures, missing steps, uncovered rules and unavailable models. Foundry signoff is outside this scope.

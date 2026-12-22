@@ -18,6 +18,7 @@ make tapeout-export
 integration/
   assembly.json          Macro inputs, slots, and optional views
   libraries.json         Technology functional models and default dependencies
+  backend/               ECC project, timing and IO-ring configuration
   rtl/                   FrameTop, clock/reset, and IO control
   scripts/               Integration, tapeout export, and regression tools
   tests/                 Framework and macro package compatibility tests
@@ -31,4 +32,4 @@ dist/                    Top-level delivery packages (untracked)
 
 The root Makefile is the developer entry. Run `make` for help. Preview cleanup with `make clean-dry-run`; `make clean` removes builds and caches while preserving inputs, deliveries, and tools. Before committing, run `git add -A` and `make source-tree-check docs-check`. This repository has no User Kit publication branch or file synchronization to the user repository.
 
-[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md) · [IO mux PPA](integration/docs/en/mux-ppa.md)
+[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md) · [IO mux PPA](integration/docs/en/mux-ppa.md) · [ECC backend](integration/docs/en/ecc.md)

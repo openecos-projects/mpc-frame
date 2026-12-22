@@ -43,6 +43,8 @@ Paths are relative to the handoff. Run Icarus from there with `-g2012 -gno-asser
 
 ## Backend responsibilities
 
+The [ECC backend](ecc.md) uses board timing inputs. The following guidance applies to the logical handoff and its separate SDC template.
+
 Source `constraints/preserve_macros.tcl` after read/link and before compile. Check macro instances, LEF, Liberty and Verilog pin directions, drive settings and clock propagation. Protect package-to-pad nets, use real tie cells and check their fanout. The backend owns power, physical macro data, placement, routing and signoff.
 
 The SDC starts at 10 ns with 2 ns maximum input delay and 1 ns maximum output delay. Set `FRAME_CLOCK_PERIOD_NS`, `FRAME_INPUT_MAX_NS`, `FRAME_OUTPUT_MAX_NS`, `FRAME_IO_MIN_NS`, `FRAME_INPUT_TRANSITION_NS` and `FRAME_OUTPUT_LOAD_PF` for the board. Time rising-edge reset release against the actual gated clock. The template leaves reset, CDC and payload paths enabled. Independently reload the netlist, constraints and parasitics. Review RC units, unconstrained endpoints, setup, hold, IO/OE and electrical limits. [Mux PPA](mux-ppa.md) covers only the local combinational block.

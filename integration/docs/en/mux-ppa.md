@@ -1,28 +1,23 @@
-# IO mux PPA
+# ECC evaluation of the IO mux
 
 [中文说明](../cn/mux-ppa.md)
 
-Measure the standalone 66-bit data and 66-bit output-enable paths of `DesignIoMux`. FrameTop passes a constant `DESIGN_PRESENT` mask. Up to four occupied slots use a one-hot predecode. Larger assemblies use per-slot comparisons. The selector remains combinational. The threshold is a design choice based on the examples below. Evaluate other occupancies separately.
+`DesignIoMux` selects 66 data and 66 output-enable bits from 128 slots. FrameTop passes a constant `DESIGN_PRESENT` mask. Up to four occupied slots use one-hot predecode. Larger assemblies use per-slot comparisons. The paths are combinational.
 
-## Setup and execution
-
-Install the 9TSVT BASIC NLDM release in [this ICsprout55 mainline checkout](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33) and set `ICS55_PDK_ROOT` to its root. The script checks the digest of `sha256/release-files.sha256` and all five Liberty files. Use Python 3.11 or newer, Yosys with slang and ABC, and OpenSTA. Set `YOSYS` and `OPENSTA` to select executables. The tested versions are Yosys 0.60 and OpenSTA 2.6.0.
+Prepare the [ECC environment](ecc.md). Each case and corner gets a separate ECC `syn_sta` project using `ecc check`, `ecc run` and `ecc status`. ECC independently maps and times each case with 9T SVT, LVT and HVT libraries for the chosen operating condition. Netlists can differ between corners.
 
 ```sh
-# ICS55_PDK_ROOT, YOSYS and OPENSTA are environment variables
-make mux-ppa
+make mux-ppa MUX_LABEL=trial01
 ```
 
-The script writes the wrapper, mapping script, netlist, timing and power logs under `build/mux-ppa/current/`. The `summary.json` file records tool versions, input hashes and results by corner. For another implementation use `python3 integration/scripts/mux_ppa.py --label trial --rtl path/to/DesignIoMux.sv`. Add `--legacy` for an input without DESIGN_PRESENT. Reusing a label updates that local result.
+The default label is `reference`. To evaluate another implementation use `python3 integration/scripts/mux_ppa.py --label trial02 --rtl path/to/DesignIoMux.sv`. Add `--legacy` for a module without a mask parameter. Use a fresh label to preserve earlier results.
 
-| Case | Slots with independent inputs |
+| Case | Slots with independent data and OE inputs |
 | --- | --- |
 | single | 0 |
 | sparse | 0, 1, 63, 127 |
-| full | 0 through 127 |
+| full | All 128 slots |
 
-## Scope
+Unused inputs are tied low. The five corners are SS 1.08 V at 125 °C and −40 °C, TT 1.20 V at 25 °C and FF 1.32 V at −40 °C and 125 °C. The [timing inputs](../../backend/mux.toml) declare a separate budget clock with a 10 ns period, maximum input and output delays of 2 ns and 1 ns, zero minimum delays and a 10 fF output load. Explicit setup and hold constraints use one and zero cycles respectively. ECC includes clock uncertainty. Short combinational interface paths may violate this hold budget.
 
-Empty data and OE inputs are tied low. Each case maps once at TT 1.2 V 25 °C. Analyze that netlist at TT and at SS 1.08 V and FF 1.32 V, each at −40 °C and 125 °C. Constraints use a 10 ns virtual period, 2 ns input delay, 1 ns output delay, BUFX4_9TSVT driver and 10 fF load.
-
-`slack_ns` includes selection, data and OE. `payload_slack_ns` covers only data and OE. Negative slack or maximum slew or capacitance violations fail the command. Area is in µm². Power in watts uses vectorless input activity 0.1 and duty 0.5. This estimate excludes measured switching, wire RC, clock trees, hold timing, pads and the full SoC. Rerun `make regression technology-test` for integration changes. The backend checks whole-chip timing independently.
+Inspect `build/ecc/mux/<label>/summary.json` and each case and corner's `impl/`. Metrics include mapped area in µm², cell count, netlist digest, setup and hold slack in ns and counts of capacitance, fanout and transition violations. Missing STA, invalid single-cycle timing, negative slack or electrical violations fail the command. The runner saves results incrementally. A complete run has 15 entries. The measurement excludes routed RC, pads and measured switching. ECC synthesis STA supplies no power result. For whole-chip power use ECC power_analysis in the physical flow.
