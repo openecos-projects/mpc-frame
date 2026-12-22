@@ -124,6 +124,20 @@ liberty = [
 '''
 
 
+def placement_profile(physical, enabled, density=None):
+    """Spread the logic around the PLL without expanding the floorplan."""
+    if density is None:
+        if not enabled:
+            return physical
+        density = 0.30
+    if not 0.0 < density <= 1.0:
+        raise ValueError('placement density must be in (0, 1]')
+    section = '[params.step.placement.place]'
+    if physical.count(section) != 1:
+        raise ValueError('missing or duplicate placement section')
+    return physical.replace(section, f'{section}\ntarget_density = {density}')
+
+
 def frame(project, view, args):
     from export_tapeout import export, libraries
     enabled = getattr(args, 'reference_pll', False)
@@ -146,7 +160,8 @@ def frame(project, view, args):
     (project / 'filelist.f').write_text('\n'.join(lines) + '\n')
     for name in ('io.json', 'timing.toml'):
         shutil.copyfile(CONFIG / name, project / name)
-    physical = (CONFIG / 'frame.toml').read_text()
+    physical = placement_profile((CONFIG / 'frame.toml').read_text(), enabled,
+                                 getattr(args, 'placement_density', None))
     if enabled:
         timing = project / 'timing.toml'
         # A primary root on the REFCLK sink would make ECC trace through
@@ -378,11 +393,14 @@ def main():
     parser.add_argument('--libraries', type=Path, default=ROOT / 'integration/libraries.json')
     parser.add_argument('--name', default='reference')
     parser.add_argument('--reference-pll', action='store_true')
+    parser.add_argument('--placement-density', type=float)
     parser.add_argument('--optimization', choices=('diff_opt', 'timing_optimization'),
                         default='diff_opt')
     parser.add_argument('--stage', default='harden',
                         choices=('check', 'synthesis', 'drc', 'harden', 'status', 'resume', 'signoff'))
     args = parser.parse_args()
+    if args.placement_density is not None and not 0.0 < args.placement_density <= 1.0:
+        parser.error('placement density must be in (0, 1]')
     ecc, root = environment()
     if not args.name.replace('-', '').replace('_', '').isalnum():
         parser.error('invalid run name')

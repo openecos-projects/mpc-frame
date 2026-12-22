@@ -93,7 +93,7 @@ ecc-synth: ECC_RUN ?= reference-synth
 ecc-drc: ECC_RUN ?= reference-drc
 ECC_RUN ?= reference
 ECC_OPT ?= diff_opt
-ECC_FLOW = $(PYTHON) integration/scripts/ecc_flow.py $(PLL_OPTION) --name "$(ECC_RUN)" --optimization "$(ECC_OPT)" --assembly "$(ASSEMBLY)" --libraries "$(LIBRARIES)"
+ECC_FLOW = $(PYTHON) integration/scripts/ecc_flow.py $(PLL_OPTION) $(if $(ECC_PLACEMENT_DENSITY),--placement-density "$(ECC_PLACEMENT_DENSITY)") --name "$(ECC_RUN)" --optimization "$(ECC_OPT)" --assembly "$(ASSEMBLY)" --libraries "$(LIBRARIES)"
 MUX_LABEL ?= reference
 
 .PHONY: ecc-check ecc-synth ecc-drc ecc-backend ecc-status ecc-resume ecc-signoff mux-ppa

@@ -36,4 +36,6 @@ make ecc-status ECC_RUN=reference-pll
 
 后端使用 200 µm × 120 µm 的 LEF。三份 Liberty 仅提供引脚信息，MAX/WCL、TYP、MIN/ML 分别加载 max、typ、min，缺少宏内时序弧。抽象布局试验将 AVDD、DVDD、DVDD_DRV 映射到 VDD，将 AVSS、DVSS、DVSS_DRV 映射到 VSS。实际模拟电源与地连接方案需要单独确认。
 
+PLL 工程将 ECC 的布局目标密度设为 0.30，为宏附近的走线留出空间。直通模式沿用工具默认值。可用 `ECC_PLACEMENT_DENSITY=0.25` 覆盖布局目标，值须大于 0 且不超过 1。该参数不改变 `core_util` 或芯片尺寸。修改参数后请使用新的 `ECC_RUN` 复验。
+
 PLL 模式的 `drc-summary.json` 记录 `filled_def_with_abstract_pll`，核对综合宏数量、固定宏、引脚关联、布线连通和填充 DEF 的内置 DRC。PLL GDS 不在公开包中，`gds_verified=false`。直通模式保留原 GDS 合并完整性检查。两种模式均不据此宣称时序收敛、宏内部几何合规或工艺签核。

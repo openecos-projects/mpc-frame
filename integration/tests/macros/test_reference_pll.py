@@ -44,3 +44,16 @@ class ReferencePllTest(unittest.TestCase):
         corners = profile['params']['sta']['liberty']
         self.assertEqual([c['path'][-1] for c in corners],
                          [f'/pll/lib/PLL_TOP_{v}.lib' for v in ('max', 'max', 'typ', 'min', 'min')])
+
+    def test_placement_density(self):
+        source = (ecc_flow.CONFIG / 'frame.toml').read_text()
+        self.assertEqual(ecc_flow.placement_profile(source, False), source)
+        for requested, expected in [(None, 0.30), (0.25, 0.25)]:
+            with self.subTest(density=requested):
+                config = tomllib.loads(ecc_flow.placement_profile(source, True, requested))
+                place = config['params']['step']['placement']['place']
+                self.assertEqual(place.pop('target_density'), expected)
+                self.assertEqual(config, tomllib.loads(source))
+        for invalid in [0.0, -1.0, 1.01, float('nan')]:
+            with self.assertRaisesRegex(ValueError, 'placement density'):
+                ecc_flow.placement_profile(source, True, invalid)
