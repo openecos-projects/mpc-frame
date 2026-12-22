@@ -2,6 +2,8 @@
 
 [English](../en/reference-design.md)
 
+[可选 PLL](pll.md)只改变槽位 0 的工作频率。
+
 `integration/reference/` 是 `mpc-frame` 当前附带的 SoC 参考设计。
 
 ## 工程边界

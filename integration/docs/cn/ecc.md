@@ -2,6 +2,8 @@
 
 [English](../en/ecc.md)
 
+下文以默认直通组装为例。启用[槽位 0 PLL](pll.md)时用 `make ecc-drc REFERENCE_PLL=1 ECC_RUN=reference-pll`，验收到含抽象宏的填充 DEF，排除 GDS。
+
 默认的 [assembly.json](../../assembly.json) 启用槽位 0 的 reference SoC，包含实际时钟门、CDG IO 与外接存储器接口。ECC 直接读取 [CX55 交付](tapeout.md) 中的综合源文件和工艺单元端口声明。仿真模型和加速存储器不参与综合。使用信号网表视图的客户硬宏缺少完整的 LEF、Liberty 和 GDS 绑定，入口会拒绝这种配置。支持与框架一起综合的 RTL 视图。
 
 ## 环境

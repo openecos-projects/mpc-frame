@@ -16,6 +16,8 @@ make tapeout-export
 
 准备好 [ECC 和 ICsprout55 环境](integration/docs/cn/ecc.md)后，运行 `make ecc-drc ECC_RUN=chip-drc` 可从综合做到填充后 DEF 的内置 DRC。查看 `build/ecc/chip-drc/drc-summary.json` 获取检查结果及版图路径。
 
+槽位 0 默认为 50 MHz 直通。使用[可选 PLL](integration/docs/cn/pll.md)时，先执行 `make pll-setup`，再执行 `make regression REFERENCE_PLL=1`。用户槽位仍为 50 MHz。
+
 ```text
 integration/
   assembly.json          宏输入、槽位和可选视图

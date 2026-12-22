@@ -2,6 +2,8 @@
 
 [中文说明](../cn/reference-design.md)
 
+The [optional PLL](pll.md) changes the clock of slot 0 only.
+
 `integration/reference/` contains the SoC reference design shipped with `mpc-frame`.
 
 ## Project boundary

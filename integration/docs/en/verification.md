@@ -13,6 +13,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
+| [Slot 0 PLL, startup, clock loss and mixed clocks](pll.md) | pll-test, regression REFERENCE_PLL=1 |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
 | [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [Five-corner selector evaluation](mux-ppa.md) | mux-ppa |

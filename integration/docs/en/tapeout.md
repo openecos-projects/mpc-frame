@@ -2,6 +2,8 @@
 
 [中文说明](../cn/tapeout.md)
 
+The [optional PLL handoff](pll.md) adds the vendor model, explicit blackbox, LEF, Liberty, generated clocks and provenance.
+
 FrameTop exposes `clock`, `reset` and `user_io[72:0]`. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
 ```sh

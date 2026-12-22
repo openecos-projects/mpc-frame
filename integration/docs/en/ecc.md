@@ -2,6 +2,8 @@
 
 [中文说明](../cn/ecc.md)
 
+The examples below use the direct configuration. For the [slot 0 PLL](pll.md), run `make ecc-drc REFERENCE_PLL=1 ECC_RUN=reference-pll`. Acceptance covers the filled DEF with the abstract macro and excludes GDS.
+
 The default [assembly](../../assembly.json) uses the slot 0 reference SoC with its clock gate, CDG pads and external memory interfaces. ECC reads the synthesis sources and process port declarations in the [CX55 handoff](tapeout.md). Simulation models and accelerated memory are excluded. RTL slots can synthesize with the frame. The runner rejects signal-only hard macros because their LEF, Liberty and GDS views are unbound.
 
 ## Environment

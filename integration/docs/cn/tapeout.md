@@ -2,6 +2,8 @@
 
 [English](../en/tapeout.md)
 
+[可选 PLL 交付](pll.md)增加官方行为模型、显式黑盒、LEF、Liberty、派生时钟约束和来源记录。
+
 FrameTop 对外保留 `clock`、`reset` 和 `user_io[72:0]`。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
 ```sh

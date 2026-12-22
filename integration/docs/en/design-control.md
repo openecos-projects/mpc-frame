@@ -2,6 +2,8 @@
 
 [中文说明](../cn/design-control.md)
 
+The sequence below describes the direct path. With the [slot 0 PLL](pll.md), selection stays in the board domain and slot 0 also waits for startup and feedback.
+
 This document defines the synthesizable control contract for `FrameTop`.
 
 ## External contract
