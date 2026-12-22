@@ -125,11 +125,11 @@ liberty = [
 
 
 def placement_profile(physical, enabled, density=None):
-    """Spread the logic around the PLL without expanding the floorplan."""
+    """Select the placement target independently of die and core geometry."""
     if density is None:
         if not enabled:
             return physical
-        density = 0.30
+        density = 0.55
     if not 0.0 < density <= 1.0:
         raise ValueError('placement density must be in (0, 1]')
     section = '[params.step.placement.place]'

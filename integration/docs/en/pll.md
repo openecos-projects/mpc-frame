@@ -36,6 +36,6 @@ Simulation uses the original behavioral model. Synthesis uses a separate declara
 
 The abstract layout uses a 200 µm × 120 µm LEF. The three Liberty files provide pin information without internal timing arcs. MAX/WCL, TYP and MIN/ML load max, typ and min respectively. For this experiment AVDD, DVDD and DVDD_DRV map to VDD, while AVSS, DVSS and DVSS_DRV map to VSS. The final analog supply and ground plan requires separate review.
 
-PLL projects set the ECC placement density target to 0.30 to leave routing space near the macro. Direct projects use the tool default. Use `ECC_PLACEMENT_DENSITY=0.25` to override the target with a value above 0 and at most 1. This keeps `core_util` and the die dimensions unchanged. Revalidate in a new `ECC_RUN` after changing the target.
+PLL projects set the ECC placement density target to 0.55. Direct projects use the tool default. Use `ECC_PLACEMENT_DENSITY` to override the target with a value above 0 and at most 1. This keeps `core_util` and the die dimensions unchanged. Revalidate in a new `ECC_RUN` after changing the target.
 
 In PLL mode `drc-summary.json` records `filled_def_with_abstract_pll`. The checks cover macro count, placement, pin associations, routed connectivity and ECC's built-in DRC on the filled DEF. The public bundle omits PLL GDS, so `gds_verified=false`. Direct builds retain the GDS merge integrity check. Timing closure, internal macro geometry and foundry signoff remain outside both scopes.

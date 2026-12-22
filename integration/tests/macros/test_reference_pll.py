@@ -48,7 +48,7 @@ class ReferencePllTest(unittest.TestCase):
     def test_placement_density(self):
         source = (ecc_flow.CONFIG / 'frame.toml').read_text()
         self.assertEqual(ecc_flow.placement_profile(source, False), source)
-        for requested, expected in [(None, 0.30), (0.25, 0.25)]:
+        for requested, expected in [(None, 0.55), (0.25, 0.25)]:
             with self.subTest(density=requested):
                 config = tomllib.loads(ecc_flow.placement_profile(source, True, requested))
                 place = config['params']['step']['placement']['place']
