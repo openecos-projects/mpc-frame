@@ -14,6 +14,8 @@ make tapeout-export
 
 `make setup` installs the public mpc-macro Python package at a pinned commit and this repository's dependencies. Set `MACRO_TOOLS` to a local User Kit path for joint validation. Integration code does not depend on a neighboring checkout's location.
 
+After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
+
 ```text
 integration/
   assembly.json          Macro inputs, slots, and optional views

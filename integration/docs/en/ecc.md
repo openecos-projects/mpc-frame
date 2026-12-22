@@ -11,7 +11,20 @@ The default [assembly](../../assembly.json) uses the slot 0 reference SoC with i
 3. Set `ICS55_PDK_ROOT` to [ICsprout55 mainline commit 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33). Install the BASIC NLDM and GDS releases for 9T SVT, LVT and HVT, and the CDG IO and PAD GDS files. The runner verifies [pinned inputs](../../backend/pdk.sha256) and release file hashes. Symlinks under each project's `process/` expose the RC files at ECC's expected paths and leave the PDK unchanged.
 4. Keep local paths in environment variables or the ignored `.local/env.sh`. Run the following commands at the repository root.
 
-## Running the flow
+## Run through DRC
+
+```sh
+make ecc-drc ECC_RUN=chip-drc
+make ecc-status ECC_RUN=chip-drc
+```
+
+`make ecc-drc` creates an independent project named `reference-drc` by default. Pass `ASSEMBLY` and `LIBRARIES` as needed. ECC runs from synthesis through the built-in DRC on the filled DEF. After an interruption, `make ecc-resume ECC_RUN=chip-drc` continues the same range. Specify the original run name for status and resume. Use a new name after input changes. This range ends at DRC and omits the subsequent signoff commands.
+
+On success, `build/ecc/chip-drc/drc-summary.json` records the checked layout, violation count, merged GDS and input hashes. The flow requires connected active nets and zero routing violations within and between nets. It checks that DRC used the current filler output and requires zero violations, an empty detail report and a passing `quality.drc.clean` gate. It separately verifies the GDS merge has no missing definitions and checks the file SHA-256. Any failed check returns a nonzero exit code. Use `impl/home/flow.json` to find each step directory and its original logs.
+
+Zero violations covers only the rules ECC applied to the filled DEF. The GDS merge check verifies file integrity. This result excludes independent GDS rule checks, density, antenna checks, post-route STA, EMIR and foundry signoff.
+
+## Other run scopes
 
 ```sh
 make ecc-check
@@ -23,7 +36,7 @@ make ecc-signoff ECC_RUN=chip01
 
 The first three commands create independent projects. Check and synthesis default to `reference-check` and `reference-synth`. Implementation and its queries default to `reference`. Choose a fresh `ECC_RUN` for changed inputs or repeat runs to preserve previous evidence. Override `ASSEMBLY` and `LIBRARIES` as needed. Synthesis stops after the synthesis step. Implementation uses `rtl2gds`. To resume after interruption, run `make ecc-resume ECC_RUN=chip01`. It checks ECC and PDK inputs and reuses the existing snapshot and stage range. Use `ecc param set ... --workspace impl` in the project for parameter changes.
 
-Full implementation and resume runs collect status, the checklist and ECC signoff separately once a workspace exists. A blocked implementation still records all available diagnostics. Any failure returns a nonzero result and the original error is reported first. Synthesis-only runs omit physical signoff. Each project under `build/ecc/<ECC_RUN>/` contains `ecc.toml`, `filelist.f`, `handoff/tapeout.lock.json`, `inputs.json` and numbered logs. Python prepares inputs, records the configuration and invokes ECC with a short private temporary directory. Inspect the run directly from its project.
+Full `ecc-backend` runs and their resumes collect status, the checklist and ECC signoff separately once a workspace exists. A blocked implementation still records all available diagnostics. Any failure returns a nonzero result and the original error is reported first. Synthesis-only runs omit physical signoff. Each project under `build/ecc/<ECC_RUN>/` contains `ecc.toml`, `filelist.f`, `handoff/tapeout.lock.json`, `inputs.json` and numbered logs. Python prepares inputs, records the configuration and invokes ECC with a short private temporary directory. Inspect the run directly from its project.
 
 ```sh
 cd build/ecc/chip01

@@ -1,0 +1,122 @@
+"""Bounded ECC runs must establish a clean DRC result on the current filled DEF."""
+import gzip
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fixtures import ROOT
+import ecc_flow
+
+
+class EccDrcTest(unittest.TestCase):
+    def setUp(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        tmp = tempfile.TemporaryDirectory(dir=ROOT / 'build')
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.project = self.root / 'build/ecc/demo'
+        workspace = self.project / 'impl'
+        self.flow = workspace / 'home/flow.json'
+        steps = [{'name': name, 'directory': f'{i}_{name}', 'state': 'Success',
+                  'resource_observation': {'attempt_id': f'run-{name}'}}
+                 for i, name in enumerate(('routing', 'filler', 'drc'))]
+        self.write(self.flow, {'steps': steps})
+        self.write(self.project / 'inputs.json', {})
+        self.write(self.project / 'handoff/tapeout.lock.json', {})
+        self.route = workspace / '0_routing/feature/routing.step.json'
+        self.write(self.route, {'routing': {'active_nets_connected': True, 'VR': {
+            'within_net_total_violation_num': 0, 'among_net_total_violation_num': 0}}})
+        output = workspace / '1_filler/output'
+        output.mkdir(parents=True)
+        self.layout = output / 'FrameTop_filler.def.gz'
+        self.layout.write_bytes(gzip.compress(b'filled layout'))
+        self.gds = output / 'FrameTop_filler.gds'
+        self.gds.write_bytes(b'layout')
+        self.merge = output / 'FrameTop_filler.merge.json'
+        self.write(self.merge, {'status': 'complete', 'merged_count': 1, 'missing_count': 0,
+                                'gds_sha256': ecc_flow.digest(self.gds)})
+        drc = workspace / '2_drc'
+        self.request = drc / 'req.json'
+        self.write(self.request, {'attempt_id': 'run-drc', 'inputs': {'design': {'def': str(self.layout)}},
+                                  'design_source': {'step_directory': '1_filler', 'attempt_id': 'run-filler'}})
+        self.report = drc / 'feature/drc.step.json'
+        self.write(self.report, {'run': {'state': 'Success'}, 'drc': {'number': 0, 'distribution': {}},
+                                 'detail_artifact': 'feature/drc_violations.json.gz'})
+        self.details = drc / 'feature/drc_violations.json.gz'
+        self.details.write_bytes(gzip.compress(b'[]'))
+        self.checklist = drc / 'checklist.json'
+        self.write(self.checklist, {'checklist': [{'id': 'quality.drc.clean', 'state': 'pass'}]})
+
+    @staticmethod
+    def write(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data))
+
+    def test_bounded_run_and_resume_publish_checked_layout(self):
+        with patch('ecc_flow.invoke') as cli, patch('builtins.print'):
+            for resume, options in [(False, ['--from', 'synthesis']), (True, ['--resume'])]:
+                cli.reset_mock()
+                ecc_flow.implement('ecc', self.project, 'drc', resume=resume)
+                commands = [list(call.args[2:]) for call in cli.call_args_list]
+                self.assertEqual(commands, [
+                    ['run', '--workspace', 'impl', '--plain', *options, '--to', 'drc'],
+                    ['status', '--workspace', 'impl', '--plain']])
+                result = json.loads((self.project / 'drc-summary.json').read_text())
+                self.assertEqual(result['violations'], 0)
+                self.assertEqual(result['sha256'][result['checked_def']], ecc_flow.digest(self.layout))
+                self.assertEqual(result['gds_sha256'], ecc_flow.digest(self.gds))
+
+    def test_resume_uses_saved_scope_and_never_promotes_drc_to_harden(self):
+        with (patch.object(ecc_flow, 'ROOT', self.root),
+              patch.object(ecc_flow, 'environment', return_value=('ecc', Path('/pdk'))),
+              patch.object(ecc_flow, 'pdk_inputs', return_value={}),
+              patch.object(ecc_flow, 'digest', return_value='hash'),
+              patch('sys.argv', ['ecc_flow.py', '--stage', 'resume', '--name', self.project.name]),
+              patch.object(ecc_flow, 'implement') as start):
+            self.write(self.project / 'inputs.json', {'ecc_sha256': 'hash', 'pdk_root': '/pdk', 'pdk': {}})
+            ecc_flow.main()
+            start.assert_called_once_with('ecc', self.project, 'drc', resume=True)
+
+    def test_successful_process_with_bad_evidence_fails(self):
+        for path, key, value in [
+            (self.flow, ('steps', 2, 'state'), 'Incomplete'),
+            (self.route, ('routing', 'active_nets_connected'), False),
+            (self.route, ('routing', 'VR', 'among_net_total_violation_num'), 1),
+            (self.route, ('routing', 'VR', 'within_net_total_violation_num'), 1),
+            (self.request, ('inputs', 'design', 'def'), 'other.def'),
+            (self.request, ('attempt_id',), 'stale'),
+            (self.request, ('design_source', 'attempt_id'), 'stale'),
+            (self.report, ('drc', 'number'), 5),
+            (self.report, ('drc', 'number'), False),
+            (self.report, ('run', 'state'), 'Incomplete'),
+            (self.checklist, ('checklist',), []),
+            (self.checklist, ('checklist', 0, 'state'), 'blocked'),
+            (self.merge, ('missing_count',), 1),
+            (self.merge, ('gds_sha256',), 'wrong'),
+        ]:
+            with self.subTest(file=path.name, key=key, value=value):
+                original = path.read_bytes()
+                data = item = json.loads(original)
+                for part in key[:-1]:
+                    item = item[part]
+                item[key[-1]] = value
+                self.write(path, data)
+                with self.assertRaises(ValueError):
+                    ecc_flow.check_drc(self.project)
+                path.write_bytes(original)
+
+    def test_inconsistent_or_missing_details_do_not_reuse_a_pass(self):
+        summary = self.project / 'drc-summary.json'
+        with patch('ecc_flow.run'), patch('builtins.print'):
+            ecc_flow.implement('ecc', self.project, 'drc')
+            self.assertTrue(summary.is_file())
+            self.details.write_bytes(gzip.compress(b'[{"violation":"spacing"}]'))
+            with self.assertRaisesRegex(ValueError, 'details'):
+                ecc_flow.implement('ecc', self.project, 'drc', resume=True)
+            self.assertFalse(summary.exists())
+            self.details.unlink()
+            with self.assertRaises(FileNotFoundError):
+                ecc_flow.implement('ecc', self.project, 'drc', resume=True)
+            self.assertFalse(summary.exists())

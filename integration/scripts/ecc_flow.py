@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -232,6 +233,77 @@ def signoff(ecc, project):
         raise RuntimeError('\n'.join(errors))
 
 
+def check_drc(project):
+    """Verify the ECC run and its filled DEF. GDS merge is a separate integrity check."""
+    workspace = project / 'impl'
+    flow = json.loads((workspace / 'home/flow.json').read_text())
+    steps = {step['name']: step for step in flow['steps']}
+
+    def completed(name):
+        step = steps.get(name)
+        if not step or step['state'] != 'Success':
+            raise ValueError(f'ECC {name} did not complete successfully')
+        return workspace / step['directory']
+
+    routing, filler, drc = map(completed, ('routing', 'filler', 'drc'))
+    routed = json.loads((routing / 'feature/routing.step.json').read_text())['routing']
+    if (routed['active_nets_connected'] is not True
+            or routed['VR']['within_net_total_violation_num'] != 0
+            or routed['VR']['among_net_total_violation_num'] != 0):
+        raise ValueError('ECC routing has disconnected nets or unresolved violations')
+
+    layout = filler / 'output/FrameTop_filler.def.gz'
+    request = json.loads((drc / 'req.json').read_text())
+    if (request['design_source']['step_directory'] != filler.name
+            or request['design_source']['attempt_id'] != steps['filler']['resource_observation']['attempt_id']
+            or request['attempt_id'] != steps['drc']['resource_observation']['attempt_id']
+            or Path(request['inputs']['design']['def']) != layout or not layout.stat().st_size):
+        raise ValueError('ECC DRC input does not match the current filled DEF')
+    report = drc / 'feature/drc.step.json'
+    result = json.loads(report.read_text())
+    count = result['drc']['number']
+    if result['run']['state'] != 'Success' or type(count) is not int or count != 0:
+        raise ValueError(f'ECC DRC did not pass: {count} violations')
+    details = drc / 'feature/drc_violations.json.gz'
+    with gzip.open(details, 'rt') as stream:
+        if json.load(stream) != []:
+            raise ValueError('ECC DRC details contradict zero violations')
+    checklist = json.loads((drc / 'checklist.json').read_text())
+    gates = [c['state'] for c in checklist['checklist'] if c['id'] == 'quality.drc.clean']
+    if gates != ['pass']:
+        raise ValueError('ECC quality.drc.clean gate did not pass')
+
+    gds = filler / 'output/FrameTop_filler.gds'
+    merge = json.loads((filler / 'output/FrameTop_filler.merge.json').read_text())
+    if (merge['status'] != 'complete' or merge['missing_count'] != 0 or merge['merged_count'] <= 0
+            or not gds.stat().st_size or digest(gds) != merge['gds_sha256']):
+        raise ValueError('Incomplete or inconsistent ECC GDS merge')
+    return {
+        'violations': count, 'active_nets_connected': True, 'merged_definitions': merge['merged_count'],
+        'checked_def': str(layout.relative_to(project)), 'gds': str(gds.relative_to(project)),
+        'gds_sha256': merge['gds_sha256'],
+        'sha256': {str(path.relative_to(project)): digest(path) for path in
+                   (layout, report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json')},
+    }
+
+
+def implement(ecc, project, stage, *, resume=False):
+    """Keep an interrupted DRC run bounded to the same physical milestone."""
+    if stage == 'drc':
+        summary = project / 'drc-summary.json'
+        summary.unlink(missing_ok=True)
+    options = ['--resume'] if resume else []
+    if stage != 'harden':
+        if not resume:
+            options.extend(['--from', 'synthesis'])
+        options.extend(['--to', stage])
+    run(ecc, project, *options, check_signoff=stage == 'harden')
+    if stage == 'drc':
+        result = check_drc(project)
+        summary.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+        print(f'ECC DRC CLEAN: 0 violations on filled DEF. Evidence: {summary}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assembly', type=Path, default=ROOT / 'integration/assembly.json')
@@ -240,7 +312,7 @@ def main():
     parser.add_argument('--optimization', choices=('diff_opt', 'timing_optimization'),
                         default='diff_opt')
     parser.add_argument('--stage', default='harden',
-                        choices=('check', 'synthesis', 'harden', 'status', 'resume', 'signoff'))
+                        choices=('check', 'synthesis', 'drc', 'harden', 'status', 'resume', 'signoff'))
     args = parser.parse_args()
     ecc, root = environment()
     if not args.name.replace('-', '').replace('_', '').isalnum():
@@ -259,8 +331,9 @@ def main():
                     or pdk_inputs(root) != recorded['pdk']):
                 parser.error('ECC or PDK inputs changed. Use a new run name.')
             flow = json.loads((project / 'impl/home/flow.json').read_text())
-            full = any(step['name'] == 'harden' for step in flow['steps'])
-            run(ecc, project, '--resume', check_signoff=full)
+            # ECC persists only the requested step range in this workspace.
+            stage = flow['steps'][-1]['name']
+            implement(ecc, project, stage, resume=True)
         return
     if project.exists():
         parser.error(f'project already exists: {project}. Use a fresh ECC_RUN or make ecc-resume.')
@@ -272,13 +345,12 @@ def main():
     print(invoke(ecc, project, 'check', '--plain').read_text())
     if args.stage == 'check':
         return
-    options = [] if args.stage == 'harden' else ['--from', 'synthesis', '--to', args.stage]
-    run(ecc, project, *options, check_signoff=args.stage == 'harden')
+    implement(ecc, project, args.stage)
     print(project)
 
 
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, EOFError) as error:
         sys.exit(str(error))

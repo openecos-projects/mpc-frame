@@ -14,6 +14,8 @@ make tapeout-export
 
 `make setup` 安装固定提交版本的公共 mpc-macro Python 包和本仓库依赖。`MACRO_TOOLS` 可指定本地 User Kit 路径进行联合验证；集成代码不依赖相邻仓库的位置。
 
+准备好 [ECC 和 ICsprout55 环境](integration/docs/cn/ecc.md)后，运行 `make ecc-drc ECC_RUN=chip-drc` 可从综合做到填充后 DEF 的内置 DRC。查看 `build/ecc/chip-drc/drc-summary.json` 获取检查结果及版图路径。
+
 ```text
 integration/
   assembly.json          宏输入、槽位和可选视图

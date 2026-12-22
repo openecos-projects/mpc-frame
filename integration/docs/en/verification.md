@@ -14,7 +14,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
-| [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-backend, ecc-status, ecc-signoff |
+| [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [Five-corner selector evaluation](mux-ppa.md) | mux-ppa |
 | Developer bilingual documentation and source index | docs-check, source-tree-check |
 

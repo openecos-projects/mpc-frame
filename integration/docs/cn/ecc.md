@@ -11,7 +11,20 @@
 3. 将 `ICS55_PDK_ROOT` 指向 [ICsprout55 主线提交 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33)。按 PDK 的发布清单补齐 9T SVT、LVT、HVT 的 BASIC NLDM 和 GDS，以及 CDG IO 和 PAD 的 GDS。运行前会检查[固定输入](../../backend/pdk.sha256)和发布文件摘要。工程的 `process/` 用符号链接提供 ECC 所需的 RC 文件路径，保留原 PDK 目录结构。
 4. 将本机路径保存在环境变量或忽略的 `.local/env.sh` 中。各命令在仓库根目录执行。
 
-## 运行
+## 运行到 DRC
+
+```sh
+make ecc-drc ECC_RUN=chip-drc
+make ecc-status ECC_RUN=chip-drc
+```
+
+`make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
+
+成功时，`build/ecc/chip-drc/drc-summary.json` 记录检查对象、违规数、合并的 GDS 和输入摘要。先检查所有活动网络连通、网内与网间布线违规数为零，再核对 DRC 的输入来自当前填充步骤，要求 ECC 报告零违规、明细为空且 `quality.drc.clean` 通过。另行检查 GDS 合并没有缺失定义并核对 SHA-256。任一检查失败时命令返回非零，可在 `impl/home/flow.json` 查阅步骤目录和原始日志。
+
+零违规只覆盖 ECC 针对填充后 DEF 执行的规则。GDS 合并检查只验证文件完整性。此结果不包含独立 GDS 规则检查、密度、天线、布线后 STA、EMIR 或代工厂签核。
+
+## 其他运行范围
 
 ```sh
 make ecc-check
@@ -23,7 +36,7 @@ make ecc-signoff ECC_RUN=chip01
 
 三个创建项目的命令可以独立使用。检查和综合的默认名称分别是 `reference-check` 和 `reference-synth`。完整流程及其查询命令默认使用 `reference`。更换输入或重跑时指定新的 `ECC_RUN`，避免覆盖已有证据。可传入 `ASSEMBLY` 和 `LIBRARIES`。综合限定到 synthesis，完整实现使用 `rtl2gds`。恢复中断的流程用 `make ecc-resume ECC_RUN=chip01`，它复用该项目的快照及运行范围，并核对 ECC 和 PDK。参数调整用项目目录下的 `ecc param set ... --workspace impl`。
 
-完整实现及其恢复运行只要生成了工作区，都会分别收集状态、检查清单和 ECC 签核结果。即使实现被质量门阻止，仍然记录后续检查的日志并保留原始失败。任一命令失败时整体返回失败。仅综合的运行不做物理签核。每个项目在 `build/ecc/<ECC_RUN>/` 中保存 `ecc.toml`、`filelist.f`、`handoff/tapeout.lock.json`、`inputs.json` 和编号日志。Python 只准备工程、记录输入和调用 ECC。每次执行使用短的独立临时目录。进入项目可直接查看进度和失败详情。
+`ecc-backend` 完整实现及其恢复运行只要生成了工作区，都会分别收集状态、检查清单和 ECC 签核结果。即使实现被质量门阻止，仍然记录后续检查的日志并保留原始失败。任一命令失败时整体返回失败。仅综合的运行不做物理签核。每个项目在 `build/ecc/<ECC_RUN>/` 中保存 `ecc.toml`、`filelist.f`、`handoff/tapeout.lock.json`、`inputs.json` 和编号日志。Python 只准备工程、记录输入和调用 ECC。每次执行使用短的独立临时目录。进入项目可直接查看进度和失败详情。
 
 ```sh
 cd build/ecc/chip01

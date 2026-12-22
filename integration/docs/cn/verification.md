@@ -14,7 +14,7 @@
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |
-| [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-backend, ecc-status, ecc-signoff |
+| [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [独立复用器五角评估](mux-ppa.md) | mux-ppa |
 | 开发者双语文档、提交内容检查 | docs-check、source-tree-check |
 
