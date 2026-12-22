@@ -146,11 +146,14 @@ std::uint64_t sample_gpio(const VFrameTop* top) {
   return value;
 }
 
-void record_gpio(std::uint64_t value) {
+void record_gpio(const VFrameTop* top) {
   if (gpio_expect_values.empty() || gpio_expect_matched) {
     return;
   }
-  if ((value & gpio_expect_mask) !=
+  if ((top->gpio_drive_valid & gpio_expect_mask) != gpio_expect_mask) {
+    return;
+  }
+  if ((sample_gpio(top) & gpio_expect_mask) !=
       (gpio_expect_values[gpio_expect_index] & gpio_expect_mask)) {
     return;
   }
@@ -263,8 +266,9 @@ int main(int argc, char** argv) {
     return 2;
   }
   constexpr auto gpio_mask = (1ULL << 54) - 1;
-  if (!gpio_expect_values.empty() && !(gpio_expect_mask & gpio_mask)) {
-    std::cerr << "SIM FAIL: GPIO expectation must observe a bonded GPIO bit\n";
+  if (!gpio_expect_values.empty() &&
+      (gpio_expect_mask == 0 || (gpio_expect_mask & ~gpio_mask) || (gpio_expect_mask & gpio_drive))) {
+    std::cerr << "SIM FAIL: GPIO mask must select bonded bits without external drive\n";
     return 2;
   }
   if (!load_flash_image(bootrom)) {
@@ -303,7 +307,6 @@ int main(int argc, char** argv) {
     drive_inputs(top.get(), uart_rx.level(cycle), gpio_in, gpio_drive);
     top->clock = 0;
     top->eval();
-    if (!top->reset) record_gpio(sample_gpio(top.get()));
 #if VM_TRACE
     if (trace) trace->dump(context->time());
 #endif
@@ -313,7 +316,7 @@ int main(int argc, char** argv) {
     top->clock = 1;
     top->eval();
     uart_tx.sample((top->user_io[0] >> 8) & 1U);
-    if (!top->reset) record_gpio(sample_gpio(top.get()));
+    record_gpio(top.get());  // At most one observation per rising edge.
 #if VM_TRACE
     if (trace) trace->dump(context->time());
 #endif

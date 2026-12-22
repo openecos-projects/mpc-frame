@@ -55,7 +55,7 @@ ifeq ($(FAST_PSRAM),1)
 VERILATOR_FLAGS += -DFAST_PSRAM
 endif
 VERILATOR_FLAGS += $(EXTRA_VERILATOR_FLAGS)
-VERILATOR_FLAGS += --Mdir $(OBJ_DIR) --top-module $(TOP)
+VERILATOR_FLAGS += --Mdir $(OBJ_DIR) --top-module FrameReferenceSim --prefix V$(TOP)
 VERILATOR_FLAGS += -CFLAGS "-std=c++17 -O2 -DSIM_TOP_HEADER=\\\"V$(TOP).h\\\" -DSIM_TOP_CLASS=V$(TOP)"
 
 RTL_SOURCES := $(shell find $(SOC_ROOT)/hw -type f \( -name '*.v' -o -name '*.sv' -o -name '*.vh' -o -name '*.svh' -o -name '*.f' \))
@@ -63,7 +63,7 @@ RTL_SOURCES := $(shell find $(SOC_ROOT)/hw -type f \( -name '*.v' -o -name '*.sv
 FRAME_RTL_SOURCES := $(ASSEMBLY_FILELIST) $(FRAME_ASSEMBLY_DIR)/FrameMacroInstances.svh
 FRAME_RTL_SOURCES += $(addprefix $(FRAME_ASSEMBLY_DIR)/,$(shell grep -v '^+' "$(ASSEMBLY_FILELIST)" 2>/dev/null))
 RTL_SOURCES += $(FRAME_RTL_SOURCES)
-HARNESS_SOURCES := $(shell find $(CURDIR)/csrc -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \))
+HARNESS_SOURCES := $(CURDIR)/FrameReferenceSim.sv $(shell find $(CURDIR)/csrc -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \))
 SOC_PKG_INPUTS := $(SOC_ROOT)/config/memory.yml $(SOC_ROOT)/scripts/gen_soc_pkg.py
 
 # Exercise the UART FIFO and line status logic, including the physical TX bit.
@@ -127,7 +127,7 @@ $(BUILD_CONFIG): FORCE | $(BUILD_DIR)
 	@rm -f $@.tmp
 
 $(SIM_BIN): $(BUILD_CONFIG) $(RTL_SOURCES) $(HARNESS_SOURCES) $(SOC_PKG) | $(BUILD_DIR) $(WAVE_DIR) $(LOG_DIR)
-	@$(VERILATOR) $(VERILATOR_FLAGS) -f $(RTL_FILELIST) -F "$(ASSEMBLY_FILELIST)" $(CURDIR)/csrc/sim_main.cpp
+	@$(VERILATOR) $(VERILATOR_FLAGS) -f $(RTL_FILELIST) -F "$(ASSEMBLY_FILELIST)" $(CURDIR)/FrameReferenceSim.sv $(CURDIR)/csrc/sim_main.cpp
 
 verilate: check-tools gen-soc-pkg $(SIM_BIN)
 
@@ -135,16 +135,24 @@ verilate: check-tools gen-soc-pkg $(SIM_BIN)
 .PHONY: check-acceptance
 check-acceptance: check-image verilate
 	@set -e; check_failure() { \
-		local expected=$$1 rc=0; shift; \
-		$(SIM_BIN) +bootrom=$(SW_IMAGE) +max-cycles=1 "$$@" > $(OBJ_DIR)/negative.log 2>&1 || rc=$$?; \
+		local expected=$$1 cycles=$$2 rc=0; shift 2; \
+		$(SIM_BIN) +bootrom="$$image" +max-cycles="$$cycles" "$$@" > $(OBJ_DIR)/negative.log 2>&1 || rc=$$?; \
 		if [[ $$rc != $$expected ]] || ! grep -q 'SIM FAIL:' $(OBJ_DIR)/negative.log; then \
 			cat $(OBJ_DIR)/negative.log; echo "unexpected simulation result for $$*"; exit 1; \
 		fi; \
 	}; \
-	check_failure 2; \
-	check_failure 1 +uart-stop-text=done; \
-	check_failure 1 +gpio-expect=0; \
-	check_failure 2 +gpio-expect=0 +gpio-expect-mask=0; \
+	image="$(SW_IMAGE)"; \
+	check_failure 2 1; \
+	check_failure 1 1 +uart-stop-text=done; \
+	check_failure 1 1 +gpio-expect=0; \
+	check_failure 2 1 +gpio-expect=0 +gpio-expect-mask=0; \
+	check_failure 2 1 +gpio-expect=0 +gpio-expect-mask=0x40000000000001; \
+	check_failure 2 1 +gpio-expect=1 +gpio-drive=1 +gpio-in=1; \
+	image="$(OBJ_DIR)/loop.bin"; printf '\x6f\x00\x00\x00' > "$$image"; \
+	check_failure 1 21 +gpio-expect=0; \
+	check_failure 1 21 +gpio-expect=0,0; \
+	check_failure 1 1000 +gpio-expect=0; \
+	check_failure 1 1000 +gpio-expect=0 +gpio-expect-mask=0x20000000000000; \
 	echo "REFERENCE ACCEPTANCE GUARDS PASS"
 
 sim: check-image verilate
