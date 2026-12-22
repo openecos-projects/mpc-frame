@@ -299,28 +299,53 @@ int main(int argc, char** argv) {
   }
 #endif
 
+  // The testbench precision is 1 ps. Evaluate scheduled PLL and device
+  // events before the next board transition, including their FST timestamps.
+  const std::uint64_t half_period = 500000 / clock_mhz;
+  if (!half_period || half_period * clock_mhz != 500000) {
+    std::cerr << "SIM FAIL: board half period must be integral in ps\n";
+    return 2;
+  }
+  std::uint64_t last_slot_edge = 0;
+  bool slot_high = false;
+  bool bad_period = false;
+  auto evaluate = [&](int rx) {
+    // eval() resolves inouts back into the same Verilator array. Restore
+    // external drivers for every event, including events between pad edges.
+    drive_inputs(top.get(), rx, gpio_in, gpio_drive);
+    top->eval();
+    if (top->slot_clock && !slot_high) {
+      const auto now = context->time();
+      if (last_slot_edge && now - last_slot_edge != 1000000 / SLOT_MHZ) {
+        std::cerr << "SIM FAIL: slot period " << now - last_slot_edge << " ps\n";
+        bad_period = true;
+      }
+      last_slot_edge = now;
+      record_gpio(top.get());
+    }
+    slot_high = top->slot_clock;
+#if VM_TRACE
+    if (trace) trace->dump(context->time());
+#endif
+  };
+
   for (std::uint64_t cycle = 0;
        cycle < max_cycles && !context->gotFinish() && !all_conditions_matched() &&
-       !uart_fail_matched && !uart_tx.failed;
+       !uart_fail_matched && !uart_tx.failed && !bad_period;
        ++cycle) {
     top->reset = cycle < 20;
-    drive_inputs(top.get(), uart_rx.level(cycle), gpio_in, gpio_drive);
-    top->clock = 0;
-    top->eval();
-#if VM_TRACE
-    if (trace) trace->dump(context->time());
-#endif
-    context->timeInc(1);
-
-    drive_inputs(top.get(), uart_rx.level(cycle), gpio_in, gpio_drive);
-    top->clock = 1;
-    top->eval();
-    uart_tx.sample((top->user_io[0] >> 8) & 1U);
-    record_gpio(top.get());  // At most one observation per rising edge.
-#if VM_TRACE
-    if (trace) trace->dump(context->time());
-#endif
-    context->timeInc(1);
+    const int rx = uart_rx.level(cycle);
+    for (int high : {0, 1}) {
+      top->clock = high;
+      evaluate(rx);
+      if (high) uart_tx.sample((top->user_io[0] >> 8) & 1U);
+      const auto next_edge = context->time() + half_period;
+      while (top->eventsPending() && top->nextTimeSlot() < next_edge) {
+        context->time(top->nextTimeSlot());
+        evaluate(rx);
+      }
+      context->time(next_edge);
+    }
   }
 
   top->final();
@@ -328,6 +353,7 @@ int main(int argc, char** argv) {
   if (trace) trace->close();
 #endif
 
+  if (bad_period) return 1;
   if (uart_tx.failed) {
     std::cerr << "SIM FAIL: UART TX framing error at " << context->time() << " ticks\n";
     return 1;

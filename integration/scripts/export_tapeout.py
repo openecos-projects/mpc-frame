@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 
+import pll
 from integrate import assembly, generate, libraries
 from mpc_macro.macro_contract import MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
@@ -39,7 +40,7 @@ def checked_technology(root: Path, available: dict) -> dict[str, bytes]:
     return models
 
 
-def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
+def export(root: Path, manifest: Path, output: Path, available: dict, *, reference_pll=False) -> Path:
     if output.is_symlink():
         raise MacroError('tapeout output must not be a symlink')
     root, output = root.resolve(), output.resolve()
@@ -50,6 +51,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         raise MacroError(f'tapeout output already exists; choose a new TAPEOUT_OUTPUT: {output}')
     resolved = assembly(root, manifest, available)
     config, entries, assembly_libraries = resolved
+    if reference_pll and not config['reference']:
+        raise MacroError('REFERENCE_PLL=1 requires the reference SoC in slot zero')
     used = dict(assembly_libraries)
     standard = STANDARD_LIBRARY
     if standard not in available:
@@ -86,6 +89,16 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         common = ['+define+FRAME_CX55', '+incdir+rtl']
         for name in ('FrameClockGate', 'FrameDesignControl', 'DesignIoMux', 'FramePads'):
             common.append(copy(root / f'integration/rtl/{name}.sv', f'rtl/{name}.sv'))
+        if reference_pll:
+            try:
+                bundle = pll.verify(pll.source())
+            except ValueError as error:
+                raise MacroError(str(error)) from error
+            for view in pll.FILES:
+                copy(bundle / view, 'pll/' + view)
+            copy(pll.MANIFEST, 'pll/pll.sha256')
+            common.append('+define+FRAME_REFERENCE_PLL')
+            common.append(copy(root / 'integration/rtl/FramePllControl.sv', 'rtl/FramePllControl.sv'))
         if config['reference']:
             common.append('+define+FRAME_USE_REFERENCE')
             hw = root / 'integration/reference/hw'
@@ -98,7 +111,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
                     relative = 'reference/generated/soc_pkg.sv'
                     result = subprocess.run(
                         [sys.executable, str(root / 'integration/reference/scripts/gen_soc_pkg.py'),
-                         '--output', str(staging / relative)], capture_output=True, text=True)
+                         '--output', str(staging / relative), '--clock-hz',
+                         '100000000' if reference_pll else '50000000'], capture_output=True, text=True)
                     if result.returncode:
                         raise MacroError(f'reference package generation failed: {result.stderr.strip()}')
                     common.append(relative)
@@ -123,6 +137,12 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         (staging / 'checks').mkdir()
         (staging / 'checks/timescale.svh').write_text('`timescale 1ns/1ps\n')
         sim, synth = ['checks/timescale.svh', *common], ['+define+SYNTHESIS', *common]
+        if reference_pll:
+            sim.append('pll/verilog/PLL_TOP.behavioral.v')
+            # ECC needs the explicit attribute on the vendor's empty module.
+            stub = (staging / 'pll/verilog/PLL_TOP.blackbox.v').read_text()
+            (staging / 'checks/PLL_TOP.sv').write_text('(* blackbox *) ' + stub)
+            synth.append('checks/PLL_TOP.sv')
         if config['reference']:
             # Icarus mis-elaborates the genvar in the PLIC port expressions.
             # Keep the upstream RTL intact for synthesis. Name the per-instance
@@ -177,7 +197,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
                  'defines': {line.removeprefix('+define+'): None for line in common if line.startswith('+define+')}}
         # Reference contains legacy defparam; collect definitions without the
         # public macro language restrictions.
-        frame_names = {'FrameTop'}
+        frame_names = {'FrameTop', 'PLL_TOP'} if reference_pll else {'FrameTop'}
         def collect_frame_name(node):
             if (isinstance(node, syntax.SyntaxNode) and node.kind in DECLARATIONS
                     and node.parent is not None
@@ -211,6 +231,10 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         copy(tech / 'cells.blackbox.sv', 'checks/cells.blackbox.sv')
         (staging / 'elaboration.f').write_text('-F synthesis.f\nchecks/cells.blackbox.sv\n')
         copy(tech / 'FrameTop.sdc', 'constraints/FrameTop.sdc')
+        if reference_pll:
+            sdc = staging / 'constraints/FrameTop.sdc'
+            sdc.write_text('set FRAME_CLOCK_PERIOD_NS 20.0\n' + sdc.read_text()
+                           + '\n' + (tech / 'ReferencePll.sdc').read_text())
         copy(tech / 'provenance.json', 'provenance.json')
         # Retain original model bytes for provenance; only functional models
         # are compiled by this framework.
@@ -219,6 +243,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
             (staging / 'models/original' / Path(name).name).write_bytes(originals[name])
         # Backend tools may use this after read/link to preserve direct macro instances.
         preserved = [f'u_macro_{e["slot"]}' for e in entries if e['view'] == 'netlist']
+        if reference_pll:
+            preserved.append('u_pll')
         (staging / 'constraints/preserve_macros.tcl').write_text(
             '# Source after read/link, before compile; fail if any macro boundary disappeared.\n'
             + '\n'.join(f'set frame_macro [get_cells -quiet {{{name}}}]\n'
@@ -242,6 +268,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
             'with zero-delay timing inputs; originals in models/original/ are retained for provenance only.\n')
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
+            **({'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
+                        'slot0_hz': 100000000, 'instance': 'u_pll'}} if reference_pll else {}),
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
             'files': {p.relative_to(staging).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                       for p in sorted(staging.rglob('*')) if p.is_file()},
@@ -257,12 +285,13 @@ def main() -> int:
     parser.add_argument('--assembly', type=Path)
     parser.add_argument('--libraries', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--reference-pll', action='store_true')
     args = parser.parse_args()
     root = args.root.resolve()
     try:
         export(root, args.assembly or root / 'integration/assembly.json',
                args.output or root / 'dist/tapeout',
-               libraries(root, args.libraries or root / 'integration/libraries.json'))
+               libraries(root, args.libraries or root / 'integration/libraries.json'), reference_pll=args.reference_pll)
     except (MacroError, OSError, tarfile.TarError) as exc:
         print(f'error: {exc}', file=sys.stderr)
         return 1

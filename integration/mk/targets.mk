@@ -22,7 +22,7 @@ INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIB
 .PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' '  ECC_RUN=NAME make ecc-check | ecc-synth | ecc-drc | ecc-backend | ecc-status | ecc-resume | ecc-signoff' '  make mux-ppa [MUX_LABEL=NAME]' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' '  ECC_RUN=NAME make ecc-check | ecc-synth | ecc-drc | ecc-backend | ecc-status | ecc-resume | ecc-signoff' '  make pll-setup | pll-test | regression REFERENCE_PLL=1 | ecc-drc REFERENCE_PLL=1 ECC_RUN=pll' '  make mux-ppa [MUX_LABEL=NAME]' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
@@ -42,7 +42,7 @@ manifest-test:
 macro-e2e-test:
 	$(PYTHON) integration/scripts/test_macro_flow.py --verilator "$(VERILATOR)"
 tapeout-export:
-	$(PYTHON) integration/scripts/export_tapeout.py --root $(FRAME_ROOT) --assembly $(ASSEMBLY) --libraries $(LIBRARIES) --output $(TAPEOUT_OUTPUT)
+	$(PYTHON) integration/scripts/export_tapeout.py --root $(FRAME_ROOT) --assembly $(ASSEMBLY) --libraries $(LIBRARIES) --output $(TAPEOUT_OUTPUT) $(PLL_OPTION)
 technology-test:
 	$(PYTHON) integration/scripts/test_technology.py --verilator "$(VERILATOR)"
 regression-fast:
@@ -121,3 +121,4 @@ pll-test: pll-verify
 		integration/tests/pll/FramePllTb.sv integration/rtl/FramePllControl.sv \
 		integration/rtl/FrameClockGate.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v"
 	$(VVP) build/pll/control.vvp
+	$(PYTHON) integration/scripts/test_pll.py --verilator "$(VERILATOR)"

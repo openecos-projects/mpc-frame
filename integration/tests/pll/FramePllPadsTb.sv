@@ -1,0 +1,85 @@
+// Real CDG, 9T and PLL models plus the reference SoC and a user RTL fixture.
+module FramePllPadsTb;
+  timeunit 1ns; timeprecision 1ps;
+  logic clock = 0, reset = 1;
+  logic [6:0] id = 7;
+  logic user_drive = 0, ref_drive = 0;
+  tri [72:0] user_io;
+  assign user_io[6:0] = id;
+  assign user_io[16:15] = user_drive ? 2'b01 : 2'bzz;
+  assign user_io[7] = ref_drive ? 1'b1 : 1'bz;
+  assign user_io[12] = ref_drive ? 1'b0 : 1'bz;
+  FrameTop dut(.*);
+  always #10 clock = !clock;
+
+  integer ref_edges = 0, user_edges = 0;
+  time ref_prev, user_prev, start;
+  always @(posedge dut.design_clock[0]) begin
+    if (!ref_drive || $time-start < 20480) $fatal(1, "unexpected reference edge");
+    if (ref_edges && $time-ref_prev != 10) $fatal(1, "reference period");
+    if (ref_edges < 2 && !dut.design_reset[0]) $fatal(1, "early release");
+    ref_prev = $time;
+    ref_edges++;
+  end
+  always @(posedge dut.design_clock[7]) begin
+    if (!user_drive) $fatal(1, "unexpected user edge");
+    if (user_edges && $time-user_prev != 20) $fatal(1, "user period");
+    user_prev = $time;
+    user_edges++;
+  end
+
+  task automatic select_slot(input logic [6:0] slot);
+    @(negedge clock);
+    user_drive = 0;
+    ref_drive = 0;
+    reset = 1;
+    #2 id = slot;
+    repeat (20) @(negedge clock);
+    if (user_io[72:7] !== {66{1'bz}}) $fatal(1, "reset isolation");
+    user_edges = 0;
+    ref_edges = 0;
+    user_drive = slot == 7;
+    ref_drive = slot == 0;
+    start = $time;
+    reset = 0;
+  endtask
+
+  task automatic check_user;
+    select_slot(7);
+    repeat (10) @(negedge clock);
+    id = 0; // cannot reselect while running
+    repeat (12) @(negedge clock);
+    if (user_edges != 22 || user_io[9:7] !== 3'b111 || dut.pll_enable)
+      $fatal(1, "slot 7 output, clock count or EN");
+  endtask
+
+  logic [31:0] command;
+  initial begin
+    check_user();
+    select_slot(127);
+    repeat (1100) @(negedge clock);
+    if (user_io[72:7] !== {66{1'bz}} || dut.pll_enable) $fatal(1,"empty slot");
+    select_slot(0);
+    repeat (150) @(negedge clock);
+    if (dut.selection_valid || user_io[11:8] !== 4'bzzzz) $fatal(1,"acquisition isolation");
+    check_user(); // interrupt acquisition
+    select_slot(0);
+    repeat (1024) begin
+      @(negedge clock);
+      if (dut.selection_valid || dut.payload_oe !== 0) $fatal(1, "early pin drive");
+    end
+    wait (user_io[10] === 1'b1);
+    @(negedge user_io[10]);
+    repeat (32) begin
+      @(posedge user_io[9]);
+      if (user_io[10] !== 1'b0) $fatal(1,"early flash CS");
+      command = {command[30:0], user_io[11]};
+    end
+    if (ref_edges < 32 || command !== 32'h03000000 || user_io[8] !== 1)
+      $fatal(1, "bad XIP command or UART idle");
+    check_user();
+    $display("FRAME PLL PADS PASS 7 -> 127 -> 0 (abort) -> 7 -> 0 (XIP) -> 7");
+    $finish;
+  end
+  initial begin #150000; $fatal(1, "PLL pads timeout"); end
+endmodule

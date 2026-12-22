@@ -9,7 +9,7 @@ BOARD ?= mpc-soc
 APP ?= hello
 TRACE ?= 1
 MAX_CYCLES ?= 3000000
-CPU_FREQ_MHZ ?= 50
+include $(SOC_ROOT)/clock.mk
 UART_BAUD_RATE ?= 115200
 FAST_PSRAM ?= 1
 FAST_FLASH ?= 1
@@ -40,14 +40,14 @@ BUILD_CONFIG := $(OBJ_DIR)/.build-config
 WAVE_FILE ?= $(WAVE_DIR)/$(TOP).fst
 WAVE_VIEW ?= $(CURDIR)/$(TOP).gtkw
 SIM_LOG ?= $(LOG_DIR)/$(TOP)-$(notdir $(basename $(SW_IMAGE))).log
-RUN_ARGS ?= +clock-mhz=$(CPU_FREQ_MHZ) +baud=$(UART_BAUD_RATE) +bootrom=$(SW_IMAGE) +wave=$(WAVE_FILE) +max-cycles=$(MAX_CYCLES) $(if $(UART_INPUT),'+uart-in=$(UART_INPUT)' +uart-start-cycle=$(UART_START_CYCLE),) $(if $(UART_STOP_TEXT),'+uart-stop-text=$(UART_STOP_TEXT)',) $(if $(UART_FAIL_TEXT),'+uart-fail-text=$(UART_FAIL_TEXT)',) $(if $(GPIO_IN),+gpio-in=$(GPIO_IN),) $(if $(GPIO_DRIVE),+gpio-drive=$(GPIO_DRIVE),) $(if $(GPIO_EXPECT),+gpio-expect=$(GPIO_EXPECT),) $(if $(GPIO_EXPECT_MASK),+gpio-expect-mask=$(GPIO_EXPECT_MASK),)
+RUN_ARGS ?= +clock-mhz=50 +baud=$(UART_BAUD_RATE) +bootrom=$(SW_IMAGE) +wave=$(WAVE_FILE) +max-cycles=$(MAX_CYCLES) $(if $(UART_INPUT),'+uart-in=$(UART_INPUT)' +uart-start-cycle=$(UART_START_CYCLE),) $(if $(UART_STOP_TEXT),'+uart-stop-text=$(UART_STOP_TEXT)',) $(if $(UART_FAIL_TEXT),'+uart-fail-text=$(UART_FAIL_TEXT)',) $(if $(GPIO_IN),+gpio-in=$(GPIO_IN),) $(if $(GPIO_DRIVE),+gpio-drive=$(GPIO_DRIVE),) $(if $(GPIO_EXPECT),+gpio-expect=$(GPIO_EXPECT),) $(if $(GPIO_EXPECT_MASK),+gpio-expect-mask=$(GPIO_EXPECT_MASK),)
 CLR_RESET := \033[0m
 CLR_INFO := \033[1;34m
 CLR_STEP := \033[1;32m
 CLR_ERR := \033[1;31m
 
 VERILATOR_PROCASSINIT_FLAG = $(shell tmp=$$(mktemp /tmp/verilator-probe.XXXXXX.v); printf 'module m; endmodule\n' > $$tmp; if $(VERILATOR) -Wno-PROCASSINIT --lint-only $$tmp >/dev/null 2>&1; then printf '%s' '-Wno-PROCASSINIT'; fi; rm -f $$tmp)
-VERILATOR_FLAGS ?= -Wall -Wno-UNUSEDPARAM -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY -Wno-TIMESCALEMOD -Wno-DEFPARAM -Wno-BLKSEQ $(VERILATOR_PROCASSINIT_FLAG) -Wno-CASEINCOMPLETE -Wno-UNOPTFLAT -Wno-SYNCASYNCNET -Wno-GENUNNAMED --timescale-override 1ns/1ns --timing --cc --exe --build
+VERILATOR_FLAGS ?= -Wall -Wno-UNUSEDPARAM -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY -Wno-TIMESCALEMOD -Wno-DEFPARAM -Wno-BLKSEQ $(VERILATOR_PROCASSINIT_FLAG) -Wno-CASEINCOMPLETE -Wno-UNOPTFLAT -Wno-SYNCASYNCNET -Wno-GENUNNAMED --timescale-override 1ns/1ps --timing --cc --exe --build
 ifeq ($(FAST_FLASH),1)
 VERILATOR_FLAGS += -DFAST_FLASH
 endif
@@ -56,7 +56,7 @@ VERILATOR_FLAGS += -DFAST_PSRAM
 endif
 VERILATOR_FLAGS += $(EXTRA_VERILATOR_FLAGS)
 VERILATOR_FLAGS += --Mdir $(OBJ_DIR) --top-module FrameReferenceSim --prefix V$(TOP)
-VERILATOR_FLAGS += -CFLAGS "-std=c++17 -O2 -DSIM_TOP_HEADER=\\\"V$(TOP).h\\\" -DSIM_TOP_CLASS=V$(TOP)"
+VERILATOR_FLAGS += -CFLAGS "-std=c++17 -O2 -DSLOT_MHZ=$(SLOT_MHZ) -DSIM_TOP_HEADER=\\\"V$(TOP).h\\\" -DSIM_TOP_CLASS=V$(TOP)"
 
 RTL_SOURCES := $(shell find $(SOC_ROOT)/hw -type f \( -name '*.v' -o -name '*.sv' -o -name '*.vh' -o -name '*.svh' -o -name '*.f' \))
 # The generated list uses -F paths relative to itself, including cached macro views.
@@ -68,6 +68,18 @@ SOC_PKG_INPUTS := $(SOC_ROOT)/config/memory.yml $(SOC_ROOT)/scripts/gen_soc_pkg.
 
 # Exercise the UART FIFO and line status logic, including the physical TX bit.
 VERILATOR_FLAGS += -UVERILATOR -DFRAME_USE_REFERENCE -DFRAME_SIM_MODELS
+
+ifeq ($(REFERENCE_PLL),1)
+ICS55_PLL_ROOT ?= $(FRAME_ROOT)/.local/ics55_ecos_pll
+export ICS55_PLL_ROOT
+PLL_SOURCES := $(CURDIR)/pll.vlt $(FRAME_ROOT)/integration/rtl/FramePllControl.sv $(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v
+VERILATOR_FLAGS += -DFRAME_REFERENCE_PLL --sched-zero-delay
+RTL_SOURCES += $(PLL_SOURCES)
+check-tools: check-pll
+.PHONY: check-pll
+check-pll:
+	$(PYTHON) $(FRAME_ROOT)/integration/scripts/pll.py
+endif
 
 ifeq ($(TRACE),1)
 VERILATOR_FLAGS += --trace-fst -CFLAGS "-DVM_TRACE=1"
@@ -105,8 +117,10 @@ check-image:
 
 gen-soc-pkg: $(SOC_PKG)
 
-$(SOC_PKG): $(SOC_PKG_INPUTS)
-	@$(PYTHON) $(SOC_ROOT)/scripts/gen_soc_pkg.py --output $(SOC_PKG)
+$(SOC_PKG): $(SOC_PKG_INPUTS) FORCE
+	@$(PYTHON) $(SOC_ROOT)/scripts/gen_soc_pkg.py --clock-hz $(CPU_FREQ_MHZ)000000 --output $@.tmp
+	@cmp -s $@.tmp $@ || mv $@.tmp $@
+	@rm -f $@.tmp
 
 FORCE:
 
@@ -127,7 +141,7 @@ $(BUILD_CONFIG): FORCE | $(BUILD_DIR)
 	@rm -f $@.tmp
 
 $(SIM_BIN): $(BUILD_CONFIG) $(RTL_SOURCES) $(HARNESS_SOURCES) $(SOC_PKG) | $(BUILD_DIR) $(WAVE_DIR) $(LOG_DIR)
-	@$(VERILATOR) $(VERILATOR_FLAGS) -f $(RTL_FILELIST) -F "$(ASSEMBLY_FILELIST)" $(CURDIR)/FrameReferenceSim.sv $(CURDIR)/csrc/sim_main.cpp
+	@$(VERILATOR) $(VERILATOR_FLAGS) $(PLL_SOURCES) -f $(RTL_FILELIST) -F "$(ASSEMBLY_FILELIST)" $(CURDIR)/FrameReferenceSim.sv $(CURDIR)/csrc/sim_main.cpp
 
 verilate: check-tools gen-soc-pkg $(SIM_BIN)
 

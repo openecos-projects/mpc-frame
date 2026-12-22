@@ -18,5 +18,13 @@ VERILATOR_PROCASSINIT_FLAG = $(shell \
 MACRO_TOOLS ?= git+https://github.com/openecos-projects/mpc-user-kit.git@cf8b00a62c99052a75bff3d84f499cbb23ea34a9
 ICS55_PLL_ROOT ?= $(FRAME_ROOT)/.local/ics55_ecos_pll
 export ICS55_PLL_ROOT
+REFERENCE_PLL ?= 0
+ifneq ($(REFERENCE_PLL),0)
+ifneq ($(REFERENCE_PLL),1)
+$(error REFERENCE_PLL must be 0 or 1)
+endif
+PLL_OPTION := --reference-pll
+endif
+export REFERENCE_PLL
 IVERILOG ?= iverilog
 VVP ?= vvp

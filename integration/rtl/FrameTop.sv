@@ -43,6 +43,8 @@ module FrameTop (
 
   assign payload_in = user_io_in[IO_WIDTH-1:DESIGN_ID_WIDTH];
 
+  wire [DESIGN_COUNT-1:0] board_reset;
+  wire board_valid;
   FrameDesignControl #(
     .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH),
     .RESET_RELEASE_CYCLES(2)
@@ -50,21 +52,59 @@ module FrameTop (
     .clock(frame_clock), .reset(frame_reset),
     .async_design_id(user_io_in[DESIGN_ID_WIDTH-1:0]),
     .design_present(design_present),
-    .design_id(design_id), .selection_valid(selection_valid),
+    .design_id(design_id), .selection_valid(board_valid),
     .design_selected(design_selected),
-    .design_clock_enable(design_clock_enable), .design_reset(design_reset)
+    .design_clock_enable(design_clock_enable), .design_reset(board_reset)
   );
 
   // The assembly provides a constant occupancy mask as well as the instances.
   // Empty slots must not instantiate an ICG or load the source clock tree.
   `include "FrameMacroInstances.svh"
 
+  // Select the clock source at build time. No live clock mux or dependence
+  // on the CPU, the APB reset controller or the gated slot clock for startup.
+  wire reference_source, reference_gate;
+`ifdef FRAME_REFERENCE_PLL
+  wire refclk, pll_enable, pll_reset;
+`ifndef SYNTHESIS
+  wire pll_vdd, pll_vss;
+  assign pll_vdd = 1'b1;
+  assign pll_vss = 1'b0;
+`endif
+  (* keep, dont_touch = "true" *)
+  PLL_TOP u_pll (
+    .REFCLK(refclk), .EN(pll_enable), .BP(1'b0),
+    .N(8'd32), .SELECT(1'b0), .OD(2'b11),
+    .CKOUT1(reference_source), .CKOUT2(), .CKTST(),
+`ifdef SYNTHESIS
+    // Power terminals are connected by the physical global_connect rules.
+    .AVDD(), .AVSS(), .DVDD(), .DVSS(), .DVDD_DRV(), .DVSS_DRV()
+`else
+    .AVDD(pll_vdd), .AVSS(pll_vss), .DVDD(pll_vdd), .DVSS(pll_vss),
+    .DVDD_DRV(pll_vdd), .DVSS_DRV(pll_vss)
+`endif
+  );
+  FramePllControl u_pll_control (
+    .board_clock(frame_clock), .request(design_selected[0]),
+    .pll_clock(reference_source), .reference_clock(refclk),
+    .pll_enable(pll_enable), .gate_enable(reference_gate), .slot_reset(pll_reset)
+  );
+  assign design_reset = {board_reset[DESIGN_COUNT-1:1], pll_reset};
+  assign selection_valid = board_valid && (!design_selected[0] || !pll_reset);
+`else
+  assign reference_source = frame_clock;
+  assign reference_gate = design_clock_enable[0];
+  assign design_reset = board_reset;
+  assign selection_valid = board_valid;
+`endif
+
   genvar clock_index;
   generate
     for (clock_index = 0; clock_index < DESIGN_COUNT; clock_index++) begin : g_design_clock
       if (DESIGN_PRESENT[clock_index]) begin : g_present
         FrameClockGate u_clock_gate (
-          .clock(frame_clock), .enable(design_clock_enable[clock_index]),
+          .clock(clock_index == 0 ? reference_source : frame_clock),
+          .enable(clock_index == 0 ? reference_gate : design_clock_enable[clock_index]),
           .gated_clock(design_clock[clock_index])
         );
       end else begin : g_empty
