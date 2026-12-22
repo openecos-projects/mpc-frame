@@ -109,3 +109,15 @@ ecc-status ecc-resume ecc-signoff:
 	$(ECC_FLOW) --stage $(@:ecc-%=%)
 mux-ppa:
 	$(PYTHON) integration/scripts/mux_ppa.py --label "$(MUX_LABEL)"
+
+.PHONY: pll-setup pll-verify pll-test
+pll-setup:
+	$(PYTHON) integration/scripts/pll.py --install
+pll-verify:
+	$(PYTHON) integration/scripts/pll.py
+pll-test: pll-verify
+	@mkdir -p build/pll
+	$(IVERILOG) -g2012 -s FramePllTb -o build/pll/control.vvp \
+		integration/tests/pll/FramePllTb.sv integration/rtl/FramePllControl.sv \
+		integration/rtl/FrameClockGate.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v"
+	$(VVP) build/pll/control.vvp
