@@ -2,11 +2,16 @@
 #define __MPC_SOC_BOARD_H__
 
 #include <stdint.h>
+#include "generated/autoconf.h"
 
 #define MPC_SOC_BOARD_NAME              "mpc-frame-reference"
 #define MPC_SOC_XLEN                    32u
-#define MPC_SOC_CLOCK_HZ                50000000u
-#define MPC_SOC_UART_BAUD               115200u
+#define MPC_SOC_CLOCK_HZ                (CONFIG_CPU_FREQ_MHZ * 1000000u)
+#define MPC_SOC_UART_BAUD               CONFIG_UART_BAUD_RATE
+#define MPC_SOC_UART_DIVISOR            ((MPC_SOC_CLOCK_HZ + 8u * MPC_SOC_UART_BAUD) / (16u * MPC_SOC_UART_BAUD))
+#if MPC_SOC_UART_BAUD <= 0 || MPC_SOC_UART_DIVISOR < 1 || MPC_SOC_UART_DIVISOR > 65535
+#error Invalid UART baud rate or clock frequency
+#endif
 
 #define MPC_SOC_BOOTROM_BASE            0x30000000u
 #define MPC_SOC_BOOTROM_SIZE            0x01000000u

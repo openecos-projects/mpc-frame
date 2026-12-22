@@ -1,12 +1,5 @@
-# 固定启动测试输入
+# 存档启动镜像
 
 [English](README.en.md)
 
-当前只保留两个无需重新编译的验收镜像：
-
-- `hello/retrosoc_fw.bin`：Flash XIP 与 UART 输出。
-- `uart_poll/uart_poll.bin`：UART 输入与输出。
-
-GPIO 和 PSRAM 镜像由 `make reference-test` 从 `sw/ecos/templates/` 重新构建。
-
-测试配置统一位于 `integration/reference/tests.json`。这两个镜像是版本管理的输入；新编译产物放入 build/。
+保留 `hello/retrosoc_fw.bin` 和 `uart_poll/uart_poll.bin` 供已有实验使用。它们未按当前板级 UART 配置重新编译。日常验收使用 `make reference-test` 从[参考固件](../README.md)构建四项测试。请把新生成的镜像放在 integration/reference/build/ 下。

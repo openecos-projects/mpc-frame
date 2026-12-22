@@ -77,15 +77,14 @@ std::vector<std::uint64_t> plusarg_u64_list(const char* prefix,
 
 class UartRxDriver {
  public:
-  UartRxDriver(std::string input, std::uint64_t start_cycle)
-      : input_(std::move(input)), start_cycle_(start_cycle) {}
+  UartRxDriver(std::string input, std::uint64_t start_cycle, std::uint64_t bit_cycles)
+      : input_(std::move(input)), start_cycle_(start_cycle), bit_cycles_(bit_cycles) {}
 
   int level(std::uint64_t cycle) const {
-    constexpr std::uint64_t kBitCycles = 13 * 16;
     if (input_.empty() || cycle < start_cycle_) {
       return 1;
     }
-    const auto bit_index = (cycle - start_cycle_) / kBitCycles;
+    const auto bit_index = (cycle - start_cycle_) / bit_cycles_;
     const auto frame = bit_index / 10;
     const auto bit = bit_index % 10;
     if (frame >= input_.size() || bit == 9) {
@@ -100,6 +99,7 @@ class UartRxDriver {
  private:
   std::string input_;
   std::uint64_t start_cycle_;
+  std::uint64_t bit_cycles_;
 };
 
 bool load_flash_image(const std::string& path) {
@@ -164,7 +164,7 @@ void record_uart(std::uint8_t byte) {
     uart_seen_text.erase(0, uart_seen_text.size() - keep);
   }
   if (!uart_stop_text.empty() && uart_seen_text.size() >= uart_stop_text.size()) {
-    uart_stop_matched = uart_seen_text.compare(
+    uart_stop_matched |= uart_seen_text.compare(
         uart_seen_text.size() - uart_stop_text.size(), uart_stop_text.size(),
         uart_stop_text) == 0;
   }
@@ -174,6 +174,44 @@ void record_uart(std::uint8_t byte) {
         uart_fail_text) == 0;
   }
 }
+
+// Decode 8N1 directly from FrameTop.user_io[8] at the nominal board baud.
+// Use the middle of each bit, independently of the firmware's divisor.
+class UartMonitor {
+ public:
+  explicit UartMonitor(std::uint64_t cycles) : cycles_(cycles) {}
+
+  void sample(bool high) {
+    if (remaining_ == 0) {
+      if (previous_ && !high) {
+        remaining_ = cycles_ / 2;
+        bit_ = 0;
+        byte_ = 0;
+      }
+    } else if (--remaining_ == 0) {
+      if (bit_ == 0 && high) {
+        failed = true;
+      } else if (bit_ == 9) {
+        if (high) record_uart(byte_);
+        else failed = true;
+      } else {
+        if (bit_ != 0 && high) byte_ |= 1u << (bit_ - 1);
+        ++bit_;
+        remaining_ = cycles_;
+      }
+    }
+    previous_ = high;
+  }
+
+  bool failed = false;
+
+ private:
+  std::uint64_t cycles_;
+  std::uint64_t remaining_ = 0;
+  unsigned bit_ = 0;
+  std::uint8_t byte_ = 0;
+  bool previous_ = false;
+};
 
 bool all_conditions_matched() {
   if (uart_stop_text.empty() && gpio_expect_values.empty()) {
@@ -197,10 +235,6 @@ extern "C" void flash_read(int addr, int* data) {
   *data = static_cast<int>(word);
 }
 
-extern "C" void uart_tx_byte(int data) {
-  record_uart(static_cast<std::uint8_t>(data));
-}
-
 extern "C" void debug(int, int) {}
 
 extern "C" void ebreak(int) {
@@ -217,13 +251,22 @@ int main(int argc, char** argv) {
   const auto uart_input = plusarg_value("+uart-in=", argc, argv);
   uart_stop_text = plusarg_value("+uart-stop-text=", argc, argv);
   uart_fail_text = plusarg_value("+uart-fail-text=", argc, argv);
-  const auto max_cycles = plusarg_u64("+max-cycles=", 200000, argc, argv);
+  const auto max_cycles = plusarg_u64("+max-cycles=", 3000000, argc, argv);
   const auto uart_start = plusarg_u64("+uart-start-cycle=", 10000, argc, argv);
   const auto gpio_in = plusarg_u64("+gpio-in=", 0, argc, argv);
   const auto gpio_drive = plusarg_u64("+gpio-drive=", 0, argc, argv);
   gpio_expect_mask = plusarg_u64("+gpio-expect-mask=", 0xf, argc, argv);
   gpio_expect_values = plusarg_u64_list("+gpio-expect=", argc, argv);
 
+  if (uart_stop_text.empty() && gpio_expect_values.empty()) {
+    std::cerr << "SIM FAIL: set +uart-stop-text or +gpio-expect for acceptance\n";
+    return 2;
+  }
+  constexpr auto gpio_mask = (1ULL << 54) - 1;
+  if (!gpio_expect_values.empty() && !(gpio_expect_mask & gpio_mask)) {
+    std::cerr << "SIM FAIL: GPIO expectation must observe a bonded GPIO bit\n";
+    return 2;
+  }
   if (!load_flash_image(bootrom)) {
     std::cerr << "Boot ROM image not found: " << bootrom << '\n';
     return 2;
@@ -232,7 +275,15 @@ int main(int argc, char** argv) {
             << " bytes)\nMax cycles: " << max_cycles << '\n';
 
   auto top = std::make_unique<VFrameTop>(context.get());
-  UartRxDriver uart_rx(uart_input, uart_start);
+  const auto clock_mhz = plusarg_u64("+clock-mhz=", 50, argc, argv);
+  const auto baud = plusarg_u64("+baud=", 115200, argc, argv);
+  if (!baud || !clock_mhz || baud > clock_mhz * 1000000 / 16) {
+    std::cerr << "Invalid UART clock or baud rate\n";
+    return 2;
+  }
+  const auto bit_cycles = (clock_mhz * 1000000 + baud / 2) / baud;
+  UartRxDriver uart_rx(uart_input, uart_start, bit_cycles);
+  UartMonitor uart_tx(bit_cycles);
 
 #if VM_TRACE
   std::unique_ptr<VerilatedFstC> trace;
@@ -244,25 +295,25 @@ int main(int argc, char** argv) {
   }
 #endif
 
-  top->reset = 1;
   for (std::uint64_t cycle = 0;
        cycle < max_cycles && !context->gotFinish() && !all_conditions_matched() &&
-       !uart_fail_matched;
+       !uart_fail_matched && !uart_tx.failed;
        ++cycle) {
+    top->reset = cycle < 20;
     drive_inputs(top.get(), uart_rx.level(cycle), gpio_in, gpio_drive);
     top->clock = 0;
     top->eval();
-    record_gpio(sample_gpio(top.get()));
+    if (!top->reset) record_gpio(sample_gpio(top.get()));
 #if VM_TRACE
     if (trace) trace->dump(context->time());
 #endif
     context->timeInc(1);
 
-    top->reset = cycle < 20;
     drive_inputs(top.get(), uart_rx.level(cycle), gpio_in, gpio_drive);
     top->clock = 1;
     top->eval();
-    record_gpio(sample_gpio(top.get()));
+    uart_tx.sample((top->user_io[0] >> 8) & 1U);
+    if (!top->reset) record_gpio(sample_gpio(top.get()));
 #if VM_TRACE
     if (trace) trace->dump(context->time());
 #endif
@@ -274,6 +325,10 @@ int main(int argc, char** argv) {
   if (trace) trace->close();
 #endif
 
+  if (uart_tx.failed) {
+    std::cerr << "SIM FAIL: UART TX framing error at " << context->time() << " ticks\n";
+    return 1;
+  }
   if (uart_fail_matched || (!uart_stop_text.empty() && !uart_stop_matched) ||
       (!gpio_expect_values.empty() && !gpio_expect_matched)) {
     std::cerr << "SIM FAIL: acceptance condition not met at " << context->time()

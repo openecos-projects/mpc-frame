@@ -36,9 +36,8 @@ void main(void) {
 
     hal_sys_putstr("uart poll step: check divisor latch readback\n\r");
     REG_UART_0_LC = UART_LC_DLAB_MASK | UART_LC_8N1_VALUE;
-    REG_UART_0_DLL = 13u;
-    REG_UART_0_DLM = 0u;
-    if (REG_UART_0_DLL != 13u || REG_UART_0_DLM != 0u) {
+    if (REG_UART_0_DLL != (uint8_t)MPC_SOC_UART_DIVISOR ||
+        REG_UART_0_DLM != (uint8_t)(MPC_SOC_UART_DIVISOR >> 8)) {
         fail("divisor");
     }
     REG_UART_0_LC = UART_LC_8N1_VALUE;

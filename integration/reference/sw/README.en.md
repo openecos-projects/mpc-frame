@@ -22,11 +22,11 @@ The default ISA is `-march=rv32im -mabi=ilp32`. `sw/ecos.mk` configures tools; `
 
 Generated ELF, BIN, disassembly, map, and configuration headers go to `integration/reference/build/sw/mpc-soc/<app>/`. Simulation consumes raw .bin files, not ELF containers.
 
-Root `make reference-test` reads `integration/reference/tests.json`. boot and uart use fixed inputs in sw/bootrom; gpio and psram build firmware before simulation. tests.json is the single test manifest, with no per-image test lists.
+Root `make reference-test` builds hello, uart_poll, gpio and psram from source using `integration/reference/tests.json`. The common linker script defaults to 64 KiB flash and 8192 KiB RAM, limited by the 16 MiB XIP window and the single 8 MiB PSRAM. Changing link target, memory capacity, baud, drivers or compiler flags updates the configuration. The compiler tracks C and assembly header dependencies. The mem target assumes preloaded RAM. Hardware reset still enters Flash.
 
 ```sh
 make reference-test REFERENCE_TEST=psram
 make reference-sim REFERENCE_IMAGE="$(pwd)/integration/reference/build/sw/mpc-soc/hello/hello.bin"
 ```
 
-Use an absolute path for custom REFERENCE_IMAGE values. See the [PSRAM test](../docs/testcase-psram.en.md).
+The root Makefile accepts relative REFERENCE_IMAGE paths. See the [PSRAM test](../docs/testcase-psram.en.md).

@@ -24,3 +24,5 @@ make reference-test
 Flash and PSRAM models are enabled only with `FRAME_SIM_MODELS`. Tapeout RTL
 exposes physical memory pins through `FrameTop.user_io` and contains no
 behavioral memory model.
+
+All four cases use source-built firmware and require an RV32IM cross toolchain. The default uses accelerated memory paths. See [simulation](docs/verilator.en.md) for serial controller and UART settings.

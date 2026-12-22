@@ -335,7 +335,8 @@ module APBFanout(
      auto_anon_in_paddr[28:27] ^ 2'h2,
      auto_anon_in_paddr[21:20],
      auto_anon_in_paddr[15:12]} == 10'h0;
-  wire        sel_2 = {~(auto_anon_in_paddr[31]), auto_anon_in_paddr[29:27]} == 4'h0;
+  // Only CS0 is bonded on FrameTop.
+  wire        sel_2 = (auto_anon_in_paddr & ~(soc_pkg::SOC_PSRAM_SIZE - 1)) == soc_pkg::SOC_PSRAM_BASE;
   wire        sel_3 =
     {auto_anon_in_paddr[31],
      auto_anon_in_paddr[29:27],
@@ -4222,22 +4223,17 @@ module PSRAMWrapper(
 );
 
 `ifdef FAST_PSRAM
-  localparam integer FAST_PSRAM_BYTES = 24 * 1024 * 1024;
-  localparam [24:0] FAST_PSRAM_LIMIT = 25'h1800000;
-  reg [7:0] mem [0:FAST_PSRAM_BYTES+3];
-  reg [24:0] byteAddrReg;
+  localparam integer FAST_PSRAM_BYTES = soc_pkg::SOC_PSRAM_SIZE;
+  localparam integer WORD_BITS = $clog2(FAST_PSRAM_BYTES / 4);
+  reg [31:0] mem [0:FAST_PSRAM_BYTES/4-1];
+  reg [WORD_BITS-1:0] wordAddrReg;
   reg [31:0] wdataReg;
   reg [3:0] wstrbReg;
   reg writeReg;
   reg active;
   wire setup = io_in_psel & ~io_in_penable;
-  wire addrInRange = byteAddrReg < FAST_PSRAM_LIMIT;
-
   assign io_in_pready = 1'h1;
-  assign io_in_prdata =
-    addrInRange
-      ? {mem[byteAddrReg + 25'd3], mem[byteAddrReg + 25'd2], mem[byteAddrReg + 25'd1], mem[byteAddrReg]}
-      : 32'h0000_0000;
+  assign io_in_prdata = mem[wordAddrReg];
 
   assign io_qspi_sck_o = 1'h0;
   assign io_qspi_nss_o = 3'h7;
@@ -4246,31 +4242,17 @@ module PSRAMWrapper(
 
   always @(posedge clock) begin
     if (setup) begin
-      byteAddrReg <= io_in_paddr[24:0];
+      // The bus already encodes the byte offset in PSTRB.
+      wordAddrReg <= io_in_paddr[WORD_BITS+1:2];
       wdataReg <= io_in_pwdata;
-      wstrbReg <= io_in_pwrite ? io_in_pstrb : 4'h0;
+      wstrbReg <= io_in_pstrb;
       writeReg <= io_in_pwrite;
-`ifdef VERILATOR
-      if (~io_in_pwrite)
-        $display("FAST_PSRAM read  addr=0x%08x", io_in_paddr[24:0]);
-`endif
     end
-    if (reset)
-      active <= 1'h0;
-    else
-      active <= setup;
-    if (active & writeReg & addrInRange) begin
-`ifdef VERILATOR
-      $display("FAST_PSRAM write addr=0x%08x data=0x%08x strb=0x%x", byteAddrReg, wdataReg, wstrbReg);
-`endif
-      if (wstrbReg[0])
-        mem[byteAddrReg] <= wdataReg[7:0];
-      if (wstrbReg[1])
-        mem[byteAddrReg + 25'd1] <= wdataReg[15:8];
-      if (wstrbReg[2])
-        mem[byteAddrReg + 25'd2] <= wdataReg[23:16];
-      if (wstrbReg[3])
-        mem[byteAddrReg + 25'd3] <= wdataReg[31:24];
+    active <= setup & ~reset;
+    if (~reset & active & writeReg) begin
+      for (integer lane = 0; lane < 4; lane = lane + 1)
+        if (wstrbReg[lane])
+          mem[wordAddrReg][lane*8 +: 8] <= wdataReg[lane*8 +: 8];
     end
   end
 `else

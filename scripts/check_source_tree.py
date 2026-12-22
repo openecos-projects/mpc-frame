@@ -24,7 +24,7 @@ GENERATED_SUFFIXES = {
     '.def', '.gds', '.lef', '.lib', '.tar', '.gz', '.tgz', '.zip',
     '.whl', '.tmp', '.bak', '.orig', '.rej', '.swp', '.swo',
 }
-# Fixed regression inputs referenced by integration/reference/tests.json.
+# Archived boot images, excluded from the source-built regression.
 # Other firmware belongs in integration/reference/build/.
 BOOT_IMAGES = {
     'integration/reference/sw/bootrom/hello/retrosoc_fw.bin',

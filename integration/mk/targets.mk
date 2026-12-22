@@ -2,10 +2,17 @@ INTEGRATION_TOOL := $(FRAME_ROOT)/integration/scripts/integrate.py
 ASSEMBLY ?= $(FRAME_ROOT)/integration/assembly.json
 LIBRARIES ?= $(FRAME_ROOT)/integration/libraries.json
 ASSEMBLY_OUTPUT ?= $(FRAME_ROOT)/build/assembly
+export FRAME_ASSEMBLY_DIR := $(abspath $(ASSEMBLY_OUTPUT))
 REFERENCE_ROOT := $(FRAME_ROOT)/integration/reference
 REFERENCE_SIM_DIR := $(REFERENCE_ROOT)/dv/verilator
 REFERENCE_FRAME_FILELIST := $(REFERENCE_ROOT)/hw/filelist/frame.f
-REFERENCE_IMAGE ?= $(REFERENCE_ROOT)/sw/bootrom/hello/retrosoc_fw.bin
+ifeq ($(origin REFERENCE_IMAGE),undefined)
+REFERENCE_IMAGE := $(REFERENCE_ROOT)/build/sw/mpc-soc/hello/hello.bin
+.PHONY: reference-hello
+reference-hello:
+	$(MAKE) -C $(REFERENCE_ROOT)/sw APP=hello DRIVERS=sys_uart
+reference-sim: reference-hello
+endif
 REGRESSION_TOOL := $(FRAME_ROOT)/integration/scripts/run_regression.py
 CONTROL_TEST_DIR := $(FRAME_ROOT)/build/control-test
 CONTENTION_TEST_DIR := $(FRAME_ROOT)/build/contention-test
@@ -15,7 +22,7 @@ INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIB
 .PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test |  docs-check' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
@@ -67,7 +74,7 @@ io-contention-test:
 reference-verilate: assemble
 	$(MAKE) -C $(REFERENCE_SIM_DIR) verilate TOP=FrameTop RTL_FILELIST=$(REFERENCE_FRAME_FILELIST) TRACE=$(TRACE)
 reference-sim: assemble
-	$(MAKE) -C $(REFERENCE_SIM_DIR) sim TOP=FrameTop RTL_FILELIST=$(REFERENCE_FRAME_FILELIST) TRACE=$(TRACE) BOOTROM_IMAGE=$(REFERENCE_IMAGE) $(REFERENCE_SIM_ARGS)
+	$(MAKE) -C $(REFERENCE_SIM_DIR) sim TOP=FrameTop RTL_FILELIST=$(REFERENCE_FRAME_FILELIST) TRACE=$(TRACE) BOOTROM_IMAGE=$(abspath $(REFERENCE_IMAGE)) UART_STOP_TEXT="$(if $(GPIO_EXPECT),$(UART_STOP_TEXT),$(or $(UART_STOP_TEXT),done!))" $(REFERENCE_SIM_ARGS)
 reference-test:
 	$(PYTHON) $(REGRESSION_TOOL) --root $(FRAME_ROOT) --trace $(TRACE) reference $(if $(REFERENCE_TEST),--test $(REFERENCE_TEST),) $(if $(REFERENCE_TIMEOUT),--timeout $(REFERENCE_TIMEOUT),)
 

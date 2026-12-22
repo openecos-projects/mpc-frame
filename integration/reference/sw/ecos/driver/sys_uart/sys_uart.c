@@ -2,14 +2,10 @@
 #include "board.h"
 
 void hal_sys_uart_init(void){
-    // Basic 16550 UART init
-    // Enable DLAB (set bit 7 of LCR) to access divisor latches
-    REG_UART_0_LC = REG_UART_0_LC | 0x80;
-
-    // Clear DLAB, set 8 data bits, 1 stop bit, no parity (8N1)
-    REG_UART_0_TH = 13;
-    REG_UART_0_LC = 0x03;
-
+    REG_UART_0_LC = UART_LC_DLAB_MASK | UART_LC_8N1_VALUE;
+    REG_UART_0_DLM = (uint8_t)(MPC_SOC_UART_DIVISOR >> 8);
+    REG_UART_0_DLL = (uint8_t)MPC_SOC_UART_DIVISOR;
+    REG_UART_0_LC = UART_LC_8N1_VALUE;
 }
 
 void hal_sys_putchar(char c){

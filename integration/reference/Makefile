@@ -1,7 +1,7 @@
 SOC_ROOT := $(CURDIR)
 APP ?= hello
 TRACE ?= 0
-MAX_CYCLES ?= 500000
+MAX_CYCLES ?= 3000000
 BOOTROM_IMAGE ?= $(SOC_ROOT)/build/sw/mpc-soc/$(APP)/$(APP).bin
 
 .PHONY: help sw verilate sim clean
@@ -20,7 +20,7 @@ verilate:
 
 sim:
 	@$(MAKE) -C dv/verilator sim TRACE=$(TRACE) MAX_CYCLES=$(MAX_CYCLES) \
-		BOOTROM_IMAGE=$(BOOTROM_IMAGE)
+		BOOTROM_IMAGE=$(BOOTROM_IMAGE) UART_STOP_TEXT="$(if $(GPIO_EXPECT),$(UART_STOP_TEXT),$(or $(UART_STOP_TEXT),done!))"
 
 clean:
 	@$(MAKE) -C dv/verilator clean

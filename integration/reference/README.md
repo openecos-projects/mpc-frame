@@ -22,3 +22,5 @@ make reference-test
 
 Flash 和 PSRAM 模型仅在 `FRAME_SIM_MODELS` 下启用。流片 RTL 通过
 `FrameTop.user_io` 暴露真实存储器引脚，不包含行为模型。
+
+四项回归均从源码编译，请准备 RV32IM 交叉工具链。默认使用快速存储器路径。串行控制器和 UART 的运行方式见[仿真说明](docs/verilator.md)。

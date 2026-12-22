@@ -8,9 +8,10 @@ Run from the main repository:
 
 ```sh
 make reference-test REFERENCE_TEST=psram
+make reference-test REFERENCE_TEST=psram FAST_PSRAM=0 FAST_FLASH=0
 ```
 
-`integration/reference/tests.json` selects APP=psram, the sys_uart driver, and xip linking. It builds [main.c](../sw/ecos/templates/psram/main.c) into `integration/reference/build/sw/mpc-soc/psram/psram.bin`, then runs FrameTop. FRAME_SIM_MODELS connects the external pins to one ESP_PSRAM64H model; tapeout RTL uses physical PSRAM pins.
+`integration/reference/tests.json` selects APP=psram, the sys_uart driver, and xip linking. It builds [main.c](../sw/ecos/templates/psram/main.c) into `integration/reference/build/sw/mpc-soc/psram/psram.bin`, then runs FrameTop. The default model uses word-aligned accesses. The second command uses the serial controllers and an ESP_PSRAM64H device model.
 
 | Address | Width | Written and read back |
 | --- | --- | --- |
@@ -22,6 +23,8 @@ make reference-test REFERENCE_TEST=psram
 | 0xc0000201 | byte | 0x5a |
 | 0xc0000302 | halfword | 0x1357 |
 
-Firmware prints `psram basic test start`, then `psram ok` after readback comparisons. The runner passes on psram ok; psram fail, a process error, or failure to complete within 1000000 simulated clock cycles fails the run. Firmware diagnostics include access width, address, expected value, and actual value.
+The mixed-width case writes 0x11223344 at 0xc0000200 and checks narrow reads. A byte write at offset 1 and a halfword write at offset 2 must produce 0x11225a44 then 0x13575a44. The adjacent word must remain 0x89abcdef.
+
+Firmware prints `psram basic test start`, then `psram ok` after readback comparisons. The runner passes on psram ok; psram fail, a process error, or failure to complete within 3,000,000 simulated clock cycles fails the run. Firmware diagnostics include access width, address, expected value, and actual value.
 
 This is a functional access test, without bandwidth, physical timing, refresh, or multicore coherence checks.

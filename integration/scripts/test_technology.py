@@ -54,11 +54,14 @@ endmodule
     reference_manifest = private / 'reference.json'
     write_json(reference_manifest, {'reference': True, 'macros': []})
     # Export must regenerate the package from configuration without a prior simulation.
-    memory = private / 'integration/reference/config/memory.yml'
-    memory.write_text(memory.read_text().replace('0x30000000', '0x31000000'))
+    stale = private / 'integration/reference/build/generated/soc_pkg.sv'
+    stale.parent.mkdir(parents=True)
+    stale.write_text('stale package')
     reference_package = export(private, reference_manifest, private / 'dist/reference-handoff', available)
     generated_package = reference_package / 'reference/generated/soc_pkg.sv'
-    assert "32'h3100_0000" in generated_package.read_text()
+    assert "SOC_RESET_PC = 32'h3000_0000" in generated_package.read_text()
+    assert stale.read_text() == 'stale package'
+    assert 'reference/ip/plic/rtl/plic_core.sv' in (reference_package / 'synthesis.f').read_text()
     assert not (private / 'integration/reference/hw/include/soc_pkg.sv').exists()
     reference_relocated = work / 'reference-relocated'
     shutil.copytree(reference_package, reference_relocated)

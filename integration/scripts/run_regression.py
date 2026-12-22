@@ -134,6 +134,7 @@ class RegressionRunner:
                 "make",
                 "-C",
                 str(reference_root / "dv" / "verilator"),
+                *(["check-acceptance"] if test.name == "boot" else []),
                 "sim",
                 "TOP=FrameTop",
                 f"RTL_FILELIST={self.root / 'integration/reference/hw/filelist/frame.f'}",
@@ -225,6 +226,11 @@ def load_reference_tests(manifest: Path, reference_root: Path) -> list[Reference
         except ValueError as exc:
             raise ValueError(f"{context}.image: path escapes the reference root") from exc
 
+        if not (entry.get("uart_stop_text") or "gpio_expect" in entry):
+            raise ValueError(f"{context}: missing UART or GPIO acceptance condition")
+        for key in ("uart_stop_text", "uart_fail_text", "gpio_expect"):
+            if key in entry:
+                _expect_string(entry, key, context)
         variables = []
         for field, make_name in variable_names.items():
             if field in entry:

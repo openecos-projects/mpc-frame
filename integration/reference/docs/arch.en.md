@@ -12,7 +12,7 @@ The reference SoC occupies FrameTop design 0 through `integration/rtl/ReferenceD
 - `hw/common/` contains shared RTL utilities and interface headers.
 - `hw/filelist/verilator.f` lists reference sources; `hw/filelist/frame.f` connects them to FrameTop simulation.
 - `dv/verilator/` contains the build entry and C++ simulation harness.
-- `sw/` contains the BSP, firmware build entry, and fixed boot test inputs.
+- `sw/` contains the BSP, firmware build entry, four test templates and archived images.
 
 ## Configuration and updates
 

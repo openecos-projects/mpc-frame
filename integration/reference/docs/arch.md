@@ -12,7 +12,7 @@
 - `hw/common/` 保存共享 RTL 工具和接口头文件。
 - `hw/filelist/verilator.f` 列出参考 SoC 源文件，`hw/filelist/frame.f` 将其接入 FrameTop 仿真。
 - `dv/verilator/` 保存构建入口和 C++ 仿真 harness。
-- `sw/` 保存 BSP、软件构建入口和固定启动测试输入。
+- `sw/` 保存 BSP、软件构建入口、四个测试模板及存档镜像。
 
 ## 配置与更新
 

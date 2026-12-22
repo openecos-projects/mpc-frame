@@ -1,8 +1,15 @@
+#include "generated/autoconf.h"
+#if CONFIG_BOARD_RAM_SIZE_KB > 8192 || CONFIG_BOARD_RAM_SIZE_KB <= 0
+#error Board RAM must fit the single 8 MiB PSRAM
+#endif
+#if CONFIG_BOARD_FLASH_SIZE_KB > 16384 || CONFIG_BOARD_FLASH_SIZE_KB <= 0
+#error Board flash must fit the 16 MiB XIP window
+#endif
 ENTRY(_start)
 
 MEMORY {
-  ROM (rx)  : ORIGIN = 0x30000000, LENGTH = 64K
-  MEM (rwx) : ORIGIN = 0xc0000000, LENGTH = 24M
+  ROM (rx)  : ORIGIN = 0x30000000, LENGTH = CONFIG_BOARD_FLASH_SIZE_KB * 1024
+  MEM (rwx) : ORIGIN = 0xc0000000, LENGTH = CONFIG_BOARD_RAM_SIZE_KB * 1024
 }
 
 #ifdef CONFIG_LINK_TARGET_XIP
