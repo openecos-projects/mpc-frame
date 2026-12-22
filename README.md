@@ -31,4 +31,4 @@ dist/                    顶层交付包（不提交）
 
 根目录 Makefile 是开发者入口。使用 `make` 查看命令；`make clean-dry-run` 预览清理，`make clean` 清除构建和缓存，保留输入、交付包及工具。提交前运行 `git add -A` 和 `make source-tree-check docs-check`。本仓库不维护 User Kit 发布分支，也不向用户仓库同步文件。
 
-[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md)
+[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md) · [IO 复用器 PPA](integration/docs/cn/mux-ppa.md)

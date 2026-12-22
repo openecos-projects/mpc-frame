@@ -31,4 +31,4 @@ dist/                    Top-level delivery packages (untracked)
 
 The root Makefile is the developer entry. Run `make` for help. Preview cleanup with `make clean-dry-run`; `make clean` removes builds and caches while preserving inputs, deliveries, and tools. Before committing, run `git add -A` and `make source-tree-check docs-check`. This repository has no User Kit publication branch or file synchronization to the user repository.
 
-[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md)
+[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md) · [IO mux PPA](integration/docs/en/mux-ppa.md)

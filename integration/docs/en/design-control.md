@@ -42,7 +42,7 @@ design ID to be sampled.
 `integration/rtl/FrameClockGate.sv` is the technology-independent behavior used by lint and
 simulation. It latches the enable only during the source clock low phase, so an
 enable transition cannot create a shortened high pulse. With FRAME_CX55 enabled,
-the CX55 handoff directly instantiates the ICGX1H7L process clock gate.
+the CX55 handoff directly instantiates the CKGTX1_9TSVT process clock gate.
 Only occupied slots instantiate clock gates. Empty slots have their clocks tied
 low and add no ICG load to the source clock.
 

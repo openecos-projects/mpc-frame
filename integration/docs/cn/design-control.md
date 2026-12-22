@@ -37,7 +37,7 @@
 
 `integration/rtl/FrameClockGate.sv` 是 lint 和仿真使用的工艺无关行为模型。它只在源时钟低电平
 期间锁存 enable，避免 enable 变化产生过短的高电平脉冲。CX55 交付启用 FRAME_CX55 后，
-该模块直接实例化 ICGX1H7L 工艺时钟门。
+该模块直接实例化 CKGTX1_9TSVT 工艺时钟门。
 组装时仅为实际存在的槽位实例化时钟门；空槽位的时钟固定为低，不增加 ICG 时钟负载。
 
 ## 验证

@@ -37,4 +37,4 @@ make 入口设置 PYTHONDONTWRITEBYTECODE=1，减少源码树中的 Python 缓�
 
 `git add -A` 后运行 `make source-tree-check`。检查对象是 Git 暂存区，不依赖工作区是否仍有对应文件；已跟踪的文件即使命中 .gitignore，或通过 git add -f 加入，也会被拒绝。根目录 build/dist、任意层级的构建目录、工具安装、波形、日志、网表交付元数据、物理后端产物及临时文件都不应提交。CI 使用同一检查。
 
-两个固定启动镜像 `integration/reference/sw/bootrom/hello/retrosoc_fw.bin` 和 `integration/reference/sw/bootrom/uart_poll/uart_poll.bin` 是 tests.json 直接使用的回归输入，允许按精确路径提交。第三方 RTL、原始 0110 模型和 IP 手册也是输入；它们不同于本地编译、仿真及后端生成物。其他新固件输出放入 integration/reference/build/。
+两个固定启动镜像 `integration/reference/sw/bootrom/hello/retrosoc_fw.bin` 和 `integration/reference/sw/bootrom/uart_poll/uart_poll.bin` 是存档输入，当前软件回归从源码构建，允许按精确路径提交。第三方 RTL、原始 ICsprout55 模型和 IP 手册也是输入；它们不同于本地编译、仿真及后端生成物。其他新固件输出放入 integration/reference/build/。

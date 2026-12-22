@@ -13,12 +13,16 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
+| Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
+| [Five-corner selector evaluation](mux-ppa.md) | mux-ppa |
 | Developer bilingual documentation and source index | docs-check, source-tree-check |
 
 Users maintain only macro.json without repeating defaults. Integration keeps inputs, slots, and optional views in assembly.json and technology defaults in libraries.json. make integrate generates, lints, and tests the selected macros; full framework regression is a maintenance entry. artifact.json, prepared.json, assembly.lock.json, and tapeout.lock.json are generated outputs.
 
-Stage changes, then run `make source-tree-check` before committing. It reads the Git index and rejects generated directories, caches, exports, test logs, local environments, and external macro inputs, including files staged with `git add -f`. Fixed boot images are test inputs allowed at exact paths.
+Stage changes, then run `make source-tree-check` before committing. It reads the Git index and rejects generated directories, caches, exports, test logs, local environments, and external macro inputs, including files staged with `git add -f`. The source check allows archived boot images at exact paths.
 
 The local and CI baseline is Python 3.12, pyslang 12.2.0, and Verilator 5.050. Regression logs go to build/logs/ and build/reference-logs/. Archive long-term evidence outside the repository.
 
 The independent User Kit CI validates template initialization, waves, RTL export, concurrency recovery, and the documentation site. Validate both repositories when updating the shared tool dependency.
+
+Technology tests use Icarus Verilog 12.0 or a 14.0 development build, selected with `IVERILOG` and `VVP`. Reference firmware needs RISC-V GCC. See [reference simulation](../../reference/docs/verilator.en.md).
