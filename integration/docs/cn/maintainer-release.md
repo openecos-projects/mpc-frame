@@ -24,6 +24,7 @@ make pll-verify
 make technology-test pll-test kit-test
 make regression
 make reference-test REFERENCE_PLL=1
+make reference-kit-test REFERENCE_PLL=1
 git diff --check
 ```
 

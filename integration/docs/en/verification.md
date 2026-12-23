@@ -13,6 +13,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
+| Board drive, UART reception and GPIO with an inactive Kit template alongside reference firmware | reference-kit-test |
 | [73-bit IO](io-map.md), slot and PLL handoff, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
 | [Shared PLL, reset straps, IO ownership, clock modes and clock loss](pll.md) | user-pll-test, pll-test, kit-test, regression |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |

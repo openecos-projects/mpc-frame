@@ -65,6 +65,7 @@ jobs:
           bash scripts/ci/install_verilator.sh
       - run: make reference-test
       - run: make reference-test REFERENCE_PLL=1
+      - run: make reference-kit-test REFERENCE_PLL=1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:

@@ -13,6 +13,7 @@
 | 两用户同名模块、稀疏槽位、全部 127 用户槽位 | macro-e2e-test |
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
+| 参考固件与未选中 Kit 模板共存时的板端驱动、UART 接收及 GPIO 读写 | reference-kit-test |
 | [73 位 IO](io-map.md)、选槽与 PLL 引脚交接、配置冻结、同脚反馈与争用 | kit-test、user-pll-test、io-contention-test |
 | [共享 PLL、复位配置、用户 IO 交接、多频点、失钟隔离](pll.md) | user-pll-test、pll-test、kit-test、regression |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |

@@ -1,6 +1,7 @@
 """Test the pinned User Kit template with the actual Frame CLI and chip pads."""
 import argparse
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -16,9 +17,11 @@ def main():
     parser.add_argument('--repo', required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--verilator', default='verilator')
+    parser.add_argument('--firmware', action='store_true',
+                        help='exercise reference firmware alongside the exported Kit template')
     args = parser.parse_args()
     root = pll.ROOT
-    log = root / 'build/kit-test'
+    log = root / 'build' / ('reference-kit-test' if args.firmware else 'kit-test')
     log.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=log) as tmp:
         work = Path(tmp)
@@ -32,6 +35,15 @@ def main():
         package = archive.relative_to(work).as_posix()
         assert 'clock' not in read_json(kit / 'macro.json')
         plan = work / 'assembly.json'
+        if args.firmware:
+            # The template reads one pad and drives another. It must never
+            # disturb the board's UART or GPIO inputs while slot 0 is active.
+            write_json(plan, {'reference': True, 'macros': [{'slot': 42, 'rtl_export': package}]})
+            subprocess.run([*make, 'reference-test', f'ASSEMBLY={plan}',
+                            f'ASSEMBLY_OUTPUT={work / "assembly"}'], cwd=root, check=True)
+            print('REFERENCE KIT PASS: inactive template alongside reference firmware')
+            return
+
         for label, reference, ref_pll, slots in [
             ('solo', False, False, [42]),
             ('repeated', False, False, [7, 42, 127]),

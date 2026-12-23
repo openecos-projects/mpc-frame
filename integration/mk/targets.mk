@@ -126,9 +126,9 @@ pll-test: pll-verify user-pll-test
 	$(VVP) build/pll/control.vvp
 	$(PYTHON) integration/scripts/test_pll.py --verilator "$(VERILATOR)"
 
-.PHONY: kit-test
-kit-test: pll-verify
-	$(PYTHON) integration/scripts/test_kit.py --repo "$(KIT_REPO)" --commit "$(KIT_COMMIT)" --verilator "$(VERILATOR)"
+.PHONY: kit-test reference-kit-test
+kit-test reference-kit-test: pll-verify
+	$(PYTHON) integration/scripts/test_kit.py $(if $(filter reference-kit-test,$@),--firmware) --repo "$(KIT_REPO)" --commit "$(KIT_COMMIT)" --verilator "$(VERILATOR)"
 
 .PHONY: ecc-audit
 ecc-audit:

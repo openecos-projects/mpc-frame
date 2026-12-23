@@ -112,50 +112,7 @@ bool load_flash_image(const std::string& path) {
   return true;
 }
 
-void set_frame_bit(VFrameTop* top, std::uint32_t bit, bool value) {
-  const std::uint32_t word = bit / 32;
-  const std::uint32_t mask = 1U << (bit % 32);
-  if (value) {
-    top->user_io[word] |= mask;
-  } else {
-    top->user_io[word] &= ~mask;
-  }
-}
-
 constexpr unsigned gpio_count = 61;
-constexpr std::uint32_t gpio_pad(std::uint32_t bit) {
-  return bit < 54 ? bit + 19 : bit - 54;
-}
-
-void drive_inputs(VFrameTop* top, int uart_rx, std::uint64_t gpio_in,
-                  std::uint64_t gpio_drive) {
-  set_frame_bit(top, 7, uart_rx != 0);
-  // Reset-time strap drivers take precedence over the GPIO stimulus.
-  constexpr unsigned straps = SLOT_MHZ == 100 ? 0x1103 : 0;
-  if (top->reset) {
-    for (unsigned i = 0; i < 7; ++i) set_frame_bit(top, i, false);
-    for (unsigned i = 0; i < 13; ++i) {
-      set_frame_bit(top, 60 + i, (straps >> i) & 1U);
-    }
-  }
-  for (std::uint32_t gpio_bit = 0; gpio_bit < gpio_count; ++gpio_bit) {
-    if (top->reset && gpio_bit >= 41) continue;
-    if (((gpio_drive >> gpio_bit) & 1ULL) != 0) {
-      set_frame_bit(top, gpio_pad(gpio_bit), ((gpio_in >> gpio_bit) & 1ULL) != 0);
-    }
-  }
-}
-
-std::uint64_t sample_gpio(const VFrameTop* top) {
-  std::uint64_t value = 0;
-  for (std::uint32_t gpio_bit = 0; gpio_bit < gpio_count; ++gpio_bit) {
-    const std::uint32_t frame_bit = gpio_pad(gpio_bit);
-    value |= static_cast<std::uint64_t>(
-                 (top->user_io[frame_bit / 32] >> (frame_bit % 32)) & 1U)
-             << gpio_bit;
-  }
-  return value;
-}
 
 void record_gpio(const VFrameTop* top) {
   if (gpio_expect_values.empty() || gpio_expect_matched) {
@@ -164,7 +121,7 @@ void record_gpio(const VFrameTop* top) {
   if ((top->gpio_drive_valid & gpio_expect_mask) != gpio_expect_mask) {
     return;
   }
-  if ((sample_gpio(top) & gpio_expect_mask) !=
+  if ((top->gpio_pads & gpio_expect_mask) !=
       (gpio_expect_values[gpio_expect_index] & gpio_expect_mask)) {
     return;
   }
@@ -294,6 +251,9 @@ int main(int argc, char** argv) {
             << " bytes)\nMax cycles: " << max_cycles << '\n';
 
   auto top = std::make_unique<VFrameTop>(context.get());
+  top->pll_straps = SLOT_MHZ == 100 ? 0x1103 : 0;
+  top->gpio_in = gpio_in & gpio_mask;
+  top->gpio_drive = gpio_drive;
   const auto clock_mhz = plusarg_u64("+clock-mhz=", 50, argc, argv);
   const auto baud = plusarg_u64("+baud=", 115200, argc, argv);
   if (!baud || !clock_mhz || baud > clock_mhz * 1000000 / 16) {
@@ -324,11 +284,14 @@ int main(int argc, char** argv) {
   std::uint64_t last_slot_edge = 0;
   bool slot_high = false;
   bool bad_period = false;
-  auto evaluate = [&](int rx) {
-    // eval() resolves inouts back into the same Verilator array. Restore
-    // external drivers for every event, including events between pad edges.
-    drive_inputs(top.get(), rx, gpio_in, gpio_drive);
+  bool bad_pads = false;
+  auto evaluate = [&]() {
     top->eval();
+    if (top->pad_error && !bad_pads) {
+      std::cerr << "SIM FAIL: pad contention or lost board drive at "
+                << context->time() << " ticks\n";
+      bad_pads = true;
+    }
     if (top->slot_clock && !slot_high) {
       const auto now = context->time();
       if (last_slot_edge && now - last_slot_edge != 1000000 / SLOT_MHZ) {
@@ -346,18 +309,19 @@ int main(int argc, char** argv) {
 
   for (std::uint64_t cycle = 0;
        cycle < max_cycles && !context->gotFinish() && !all_conditions_matched() &&
-       !uart_fail_matched && !uart_tx.failed && !bad_period;
+       !uart_fail_matched && !uart_tx.failed && !bad_period && !bad_pads;
        ++cycle) {
     top->reset = cycle < 20;
-    const int rx = uart_rx.level(cycle);
+    top->drive_straps = top->reset && cycle != 0;
+    top->uart_rx = uart_rx.level(cycle);
     for (int high : {0, 1}) {
       top->clock = high;
-      evaluate(rx);
-      if (high) uart_tx.sample((top->user_io[0] >> 8) & 1U);
+      evaluate();
+      if (high) uart_tx.sample(top->uart_tx);
       const auto next_edge = context->time() + half_period;
       while (top->eventsPending() && top->nextTimeSlot() < next_edge) {
         context->time(top->nextTimeSlot());
-        evaluate(rx);
+        evaluate();
       }
       context->time(next_edge);
     }
@@ -368,7 +332,7 @@ int main(int argc, char** argv) {
   if (trace) trace->close();
 #endif
 
-  if (bad_period) return 1;
+  if (bad_period || bad_pads) return 1;
   if (uart_tx.failed) {
     std::cerr << "SIM FAIL: UART TX framing error at " << context->time() << " ticks\n";
     return 1;
