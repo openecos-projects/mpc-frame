@@ -305,11 +305,105 @@ def check_pll_layout(layout):
     return instances[0]
 
 
-def check_drc(project):
-    """Verify the ECC run and its filled DEF. GDS merge is a separate integrity check."""
+def load_steps(workspace):
+    steps = json.loads((workspace / 'home/flow.json').read_text())['steps']
+    if len({s['name'] for s in steps}) != len(steps):
+        raise ValueError('duplicate ECC steps')
+    return {s['name']: s for s in steps}
+
+
+def filled_inputs(workspace, steps):
+    step = steps['filler']
+    if step['state'] != 'Success':
+        raise ValueError('ECC filler did not complete successfully')
+    files = {}
+    for suffix in ('def.gz', 'v.gz'):
+        path = workspace / step['directory'] / 'output' / f'FrameTop_filler.{suffix}'
+        if not path.stat().st_size:
+            raise ValueError(f'empty ECC filler output: {path}')
+        files[path.name] = digest(path)
+    return {'workspace': workspace.name, 'directory': step['directory'],
+            'attempt_id': step['resource_observation']['attempt_id'], 'sha256': files}
+
+
+def run_to_drc(ecc, project, resume):
+    """Bound both ECC calls to the persisted flow. Freeze inputs before LVS and DRC."""
     workspace = project / 'impl'
-    flow = json.loads((workspace / 'home/flow.json').read_text())
-    steps = {step['name']: step for step in flow['steps']}
+    if not resume:
+        invoke(ecc, project, 'workspace', 'create', 'impl', '--from', 'synthesis', '--to', 'drc', '--plain')
+    steps = load_steps(workspace)
+    if list(steps)[-3:] != ['filler', 'lvs', 'drc']:
+        raise ValueError('expected a bounded ECC workspace ending in filler, lvs, drc')
+    if steps['filler']['state'] != 'Success':
+        run(ecc, project, '--resume', '--to', 'filler')
+        steps = load_steps(workspace)
+    frozen = project / 'drc-inputs.json'
+    current = filled_inputs(workspace, steps)
+    if frozen.exists():
+        if json.loads(frozen.read_text()) != current:
+            raise ValueError('ECC filled inputs changed since capture. Use a fresh ECC_RUN.')
+    else:
+        if any(steps[n]['state'] != 'Unstart' for n in ('lvs', 'drc')):
+            raise ValueError('missing pre-check filler digests. Use a fresh ECC_RUN.')
+        with frozen.open('x') as stream:
+            json.dump(current, stream, indent=2, sort_keys=True)
+            stream.write('\n')
+    if any(steps[n]['state'] != 'Success' for n in ('lvs', 'drc')):
+        run(ecc, project, '--resume', '--to', 'drc')
+
+
+def check_lvs(report, details):
+    data = json.loads(report.read_text())
+    with gzip.open(details, 'rt') as stream:
+        full = json.load(stream)
+    for key in ('entity', 'connectivity', 'violation_count', 'violations'):
+        if data[key] != full[key]:
+            raise ValueError(f'ECC LVS details disagree on {key}')
+    if (data['run']['state'] != 'Success' or type(data['violation_count']) is not int
+            or data['violation_count'] != 0 or data['violations'] != []
+            or data['violations_truncated'] is not False):
+        raise ValueError('ECC LVS has violations or incomplete results')
+    entities = data['entity']
+    if (sorted(row['entity'] for row in entities) != ['IO(without pg)', 'Instance', 'Net']
+            or any(row['difference'] != 0 or row['netlist'] != row['def'] for row in entities)):
+        raise ValueError('ECC LVS entity count mismatch')
+    totals = {}
+    for row in data['connectivity']:
+        name = row['connectivity']
+        counts = [row[k]['count'] for k in ('connected', 'open', 'short')]
+        if (name in totals or type(row['total']) is not int or row['total'] <= 0
+                or any(type(n) is not int for n in counts) or counts != [row['total'], 0, 0]):
+            raise ValueError(f'ECC LVS connectivity failed for {name}')
+        totals[name] = row['total']
+    if set(totals) != {'Routing', 'Power VDD', 'Power VSS'}:
+        raise ValueError('missing or unexpected ECC LVS connectivity groups')
+    return totals
+
+
+def check_drc(project, *, workspace_name='impl', archived=None):
+    """Verify one implementation. Archived runs require their prior DEF digest."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', workspace_name):
+        raise ValueError('invalid ECC workspace name')
+    workspace = project / workspace_name
+    steps = load_steps(workspace)
+    if workspace_name != 'impl':
+        registry = json.loads((project / 'project.json').read_text())['workspaces']
+        branch, = [w for w in registry if w['workspace_id'] == workspace_name]
+        fork = branch['branch_from']
+        if fork['source_workspace_id'] != 'impl' or Path(branch['workspace_path']) != workspace:
+            raise ValueError('unexpected ECC branch origin')
+        parent = load_steps(project / 'impl')
+        split = list(parent).index(fork['source_step'])
+        if list(steps) != list(parent)[split:]:
+            raise ValueError('unexpected ECC branch steps')
+        inherited = dict(list(parent.items())[:split])
+        for step in inherited.values():
+            output = Path(step['directory']) / 'output'
+            originals = list((project / 'impl' / output).glob('FrameTop*gz'))
+            if step['state'] != 'Success' or not originals or any(
+                    digest(src) != digest(workspace / output / src.name) for src in originals):
+                raise ValueError('ECC branch differs from its source workspace')
+        steps = inherited | steps
 
     def completed(name):
         step = steps.get(name)
@@ -317,7 +411,7 @@ def check_drc(project):
             raise ValueError(f'ECC {name} did not complete successfully')
         return workspace / step['directory']
 
-    routing, filler, drc = map(completed, ('routing', 'filler', 'drc'))
+    routing, filler, lvs, drc = map(completed, ('routing', 'filler', 'lvs', 'drc'))
     routed = json.loads((routing / 'feature/routing.step.json').read_text())['routing']
     if (routed['active_nets_connected'] is not True
             or routed['VR']['within_net_total_violation_num'] != 0
@@ -325,12 +419,36 @@ def check_drc(project):
         raise ValueError('ECC routing has disconnected nets or unresolved violations')
 
     layout = filler / 'output/FrameTop_filler.def.gz'
-    request = json.loads((drc / 'req.json').read_text())
-    if (request['design_source']['step_directory'] != filler.name
-            or request['design_source']['attempt_id'] != steps['filler']['resource_observation']['attempt_id']
-            or request['attempt_id'] != steps['drc']['resource_observation']['attempt_id']
-            or Path(request['inputs']['design']['def']) != layout or not layout.stat().st_size):
-        raise ValueError('ECC DRC input does not match the current filled DEF')
+    netlist = filler / 'output/FrameTop_filler.v.gz'
+    current = filled_inputs(workspace, steps)
+    if archived is None:
+        if current != json.loads((project / 'drc-inputs.json').read_text()):
+            raise ValueError('ECC filled DEF or Verilog differs from the pre-check digest')
+    else:
+        previous = json.loads(archived.read_text())
+        key = str(layout.relative_to(project))
+        if previous['checked_def'] != key or previous['sha256'][key] != current['sha256'][layout.name]:
+            raise ValueError('ECC DEF differs from the archived summary')
+    evidence = [layout, netlist, routing / 'feature/routing.step.json']
+    if archived is None:
+        evidence.append(project / 'drc-inputs.json')
+    for name, step in [('lvs', lvs), ('drc', drc)]:
+        request = json.loads((step / 'req.json').read_text())
+        design = request['inputs']['design']
+        if (request['design_source']['step_directory'] != filler.name
+                or request['design_source']['attempt_id'] != current['attempt_id']
+                or request['attempt_id'] != steps[name]['resource_observation']['attempt_id']
+                or Path(design['def']) != layout or Path(design['verilog']) != netlist):
+            raise ValueError(f'ECC {name} input does not match the current filler outputs')
+        checklist = json.loads((step / 'checklist.json').read_text())
+        gate = f'quality.{name}.clean'
+        if [c['state'] for c in checklist['checklist'] if c['id'] == gate] != ['pass']:
+            raise ValueError(f'ECC {gate} gate did not pass')
+        evidence.extend([step / 'req.json', step / 'checklist.json'])
+    lvs_report = lvs / 'feature/lvs.step.json'
+    lvs_details = lvs / 'feature/lvs_detail.json.gz'
+    connected = check_lvs(lvs_report, lvs_details)
+    evidence.extend([lvs_report, lvs_details])
     report = drc / 'feature/drc.step.json'
     result = json.loads(report.read_text())
     count = result['drc']['number']
@@ -340,15 +458,13 @@ def check_drc(project):
     with gzip.open(details, 'rt') as stream:
         if json.load(stream) != []:
             raise ValueError('ECC DRC details contradict zero violations')
-    checklist = json.loads((drc / 'checklist.json').read_text())
-    gates = [c['state'] for c in checklist['checklist'] if c['id'] == 'quality.drc.clean']
-    if gates != ['pass']:
-        raise ValueError('ECC quality.drc.clean gate did not pass')
 
     inputs = json.loads((project / 'inputs.json').read_text())
     lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
-    evidence = [layout, report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json']
-    summary = {'violations': count, 'active_nets_connected': True,
+    evidence.extend([report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json'])
+    summary = {'violations': count, 'active_nets_connected': True, 'lvs_connected': connected,
+               'input_binding': 'precheck' if archived is None else 'archived_def',
+               'workspace': workspace_name,
                'checked_def': str(layout.relative_to(project))}
     if 'pll' in inputs or 'pll' in lock:
         if (inputs.get('pll') != {'commit': pll.COMMIT, 'files': pll.FILES}
@@ -370,6 +486,9 @@ def check_drc(project):
         summary.update(merged_definitions=merge['merged_count'], gds=str(gds.relative_to(project)),
                        gds_sha256=merge['gds_sha256'])
     summary['sha256'] = {str(path.relative_to(project)): digest(path) for path in evidence}
+    if any(summary['sha256'][str(path.relative_to(project))] != current['sha256'][path.name]
+           for path in (layout, netlist)):
+        raise ValueError('ECC filler outputs changed during verification')
     return summary
 
 
@@ -378,17 +497,18 @@ def implement(ecc, project, stage, *, resume=False):
     if stage == 'drc':
         summary = project / 'drc-summary.json'
         summary.unlink(missing_ok=True)
+        run_to_drc(ecc, project, resume)
+        result = check_drc(project)
+        summary.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+        scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
+        print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
+        return
     options = ['--resume'] if resume else []
     if stage != 'harden':
         if not resume:
             options.extend(['--from', 'synthesis'])
         options.extend(['--to', stage])
     run(ecc, project, *options, check_signoff=stage == 'harden')
-    if stage == 'drc':
-        result = check_drc(project)
-        summary.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
-        scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
-        print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
 
 
 def main():
@@ -400,8 +520,10 @@ def main():
     parser.add_argument('--placement-density', type=float)
     parser.add_argument('--optimization', choices=('diff_opt', 'timing_optimization'),
                         default='diff_opt')
+    parser.add_argument('--workspace', default='impl')
+    parser.add_argument('--archived-summary', type=Path)
     parser.add_argument('--stage', default='harden',
-                        choices=('check', 'synthesis', 'drc', 'harden', 'status', 'resume', 'signoff'))
+                        choices=('check', 'synthesis', 'drc', 'harden', 'status', 'resume', 'signoff', 'audit'))
     args = parser.parse_args()
     if args.placement_density is not None and not 0.0 < args.placement_density <= 1.0:
         parser.error('placement density must be in (0, 1]')
@@ -409,6 +531,12 @@ def main():
     if not args.name.replace('-', '').replace('_', '').isalnum():
         parser.error('invalid run name')
     project = ROOT / 'build/ecc' / args.name
+    if args.stage == 'audit':
+        print(json.dumps(check_drc(project, workspace_name=args.workspace,
+                                   archived=args.archived_summary), indent=2, sort_keys=True))
+        return
+    if args.workspace != 'impl' or args.archived_summary:
+        parser.error('workspace and archived summary options are only valid for audit')
     if args.stage in ('status', 'resume', 'signoff'):
         if not (project / 'impl/home/flow.json').is_file():
             parser.error(f'missing ECC workspace in {project}')

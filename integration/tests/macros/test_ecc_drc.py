@@ -21,7 +21,7 @@ class EccDrcTest(unittest.TestCase):
         self.flow = workspace / 'home/flow.json'
         steps = [{'name': name, 'directory': f'{i}_{name}', 'state': 'Success',
                   'resource_observation': {'attempt_id': f'run-{name}'}}
-                 for i, name in enumerate(('routing', 'filler', 'drc'))]
+                 for i, name in enumerate(('routing', 'filler', 'lvs', 'drc'))]
         self.write(self.flow, {'steps': steps})
         self.write(self.project / 'inputs.json', {})
         self.write(self.project / 'handoff/tapeout.lock.json', {})
@@ -37,9 +37,12 @@ class EccDrcTest(unittest.TestCase):
         self.merge = output / 'FrameTop_filler.merge.json'
         self.write(self.merge, {'status': 'complete', 'merged_count': 1, 'missing_count': 0,
                                 'gds_sha256': ecc_flow.digest(self.gds)})
-        drc = workspace / '2_drc'
+        self.verilog = output / 'FrameTop_filler.v.gz'
+        self.verilog.write_bytes(gzip.compress(b'filled netlist'))
+        self.capture()
+        drc = workspace / '3_drc'
         self.request = drc / 'req.json'
-        self.write(self.request, {'attempt_id': 'run-drc', 'inputs': {'design': {'def': str(self.layout)}},
+        self.write(self.request, {'attempt_id': 'run-drc', 'inputs': {'design': {'def': str(self.layout), 'verilog': str(self.verilog)}},
                                   'design_source': {'step_directory': '1_filler', 'attempt_id': 'run-filler'}})
         self.report = drc / 'feature/drc.step.json'
         self.write(self.report, {'run': {'state': 'Success'}, 'drc': {'number': 0, 'distribution': {}},
@@ -49,24 +52,107 @@ class EccDrcTest(unittest.TestCase):
         self.checklist = drc / 'checklist.json'
         self.write(self.checklist, {'checklist': [{'id': 'quality.drc.clean', 'state': 'pass'}]})
 
+        lvs = workspace / '2_lvs'
+        self.lvs_request = lvs / 'req.json'
+        self.write(self.lvs_request, {**json.loads(self.request.read_text()), 'attempt_id': 'run-lvs'})
+        self.lvs_gate = lvs / 'checklist.json'
+        self.write(self.lvs_gate, {'checklist': [{'id': 'quality.lvs.clean', 'state': 'pass'}]})
+        self.lvs = lvs / 'feature/lvs.step.json'
+        self.lvs_details = lvs / 'feature/lvs_detail.json.gz'
+        self.lvs_data = {
+            'run': {'state': 'Success'}, 'violation_count': 0, 'violations': [], 'violations_truncated': False,
+            'entity': [{'entity': name, 'netlist': 10, 'def': 10, 'difference': 0}
+                       for name in ('IO(without pg)', 'Instance', 'Net')],
+            'connectivity': [{'connectivity': name, 'total': 10, 'connected': {'count': 10},
+                              'open': {'count': 0}, 'short': {'count': 0}}
+                             for name in ('Routing', 'Power VDD', 'Power VSS')]}
+        self.update_lvs()
+
+    def capture(self):
+        workspace = self.project / 'impl'
+        self.write(self.project / 'drc-inputs.json', ecc_flow.filled_inputs(workspace, ecc_flow.load_steps(workspace)))
+
+    def update_lvs(self):
+        self.write(self.lvs, self.lvs_data)
+        self.lvs_details.write_bytes(gzip.compress(json.dumps(self.lvs_data).encode()))
+
     @staticmethod
     def write(path, data):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data))
 
     def test_bounded_run_and_resume_publish_checked_layout(self):
-        with patch('ecc_flow.invoke') as cli, patch('builtins.print'):
-            for resume, options in [(False, ['--from', 'synthesis']), (True, ['--resume'])]:
-                cli.reset_mock()
-                ecc_flow.implement('ecc', self.project, 'drc', resume=resume)
-                commands = [list(call.args[2:]) for call in cli.call_args_list]
-                self.assertEqual(commands, [
-                    ['run', '--workspace', 'impl', '--plain', *options, '--to', 'drc'],
-                    ['status', '--workspace', 'impl', '--plain']])
-                result = json.loads((self.project / 'drc-summary.json').read_text())
-                self.assertEqual(result['violations'], 0)
-                self.assertEqual(result['sha256'][result['checked_def']], ecc_flow.digest(self.layout))
-                self.assertEqual(result['gds_sha256'], ecc_flow.digest(self.gds))
+        def state(**updates):
+            flow = json.loads(self.flow.read_text())
+            for step in flow['steps']:
+                step['state'] = updates.get(step['name'], step['state'])
+            self.write(self.flow, flow)
+
+        def advance(ecc, project, *args):
+            if args[-1] == 'filler':
+                state(filler='Success')
+            elif args[-1] == 'drc':
+                self.assertTrue((self.project / 'drc-inputs.json').is_file())
+                state(lvs='Success', drc='Success')
+            return self.flow
+
+        with patch('ecc_flow.invoke', side_effect=advance) as cli, patch('builtins.print'):
+            (self.project / 'drc-inputs.json').unlink()
+            state(filler='Unstart', lvs='Unstart', drc='Unstart')
+            ecc_flow.implement('ecc', self.project, 'drc')
+            status = ['status', '--workspace', 'impl', '--plain']
+            run = ['run', '--workspace', 'impl', '--plain', '--resume', '--to']
+            self.assertEqual([list(c.args[2:]) for c in cli.call_args_list], [
+                ['workspace', 'create', 'impl', '--from', 'synthesis', '--to', 'drc', '--plain'],
+                [*run, 'filler'], status, [*run, 'drc'], status])
+            state(drc='Incomplete')
+            cli.reset_mock()
+            ecc_flow.implement('ecc', self.project, 'drc', resume=True)
+            self.assertEqual([list(c.args[2:]) for c in cli.call_args_list], [[*run, 'drc'], status])
+            result = json.loads((self.project / 'drc-summary.json').read_text())
+            self.assertEqual(result['violations'], 0)
+            self.assertEqual(result['lvs_connected']['Power VDD'], 10)
+            self.assertEqual(result['sha256'][result['checked_def']], ecc_flow.digest(self.layout))
+            self.assertEqual(result['gds_sha256'], ecc_flow.digest(self.gds))
+
+    def test_replaced_layout_or_netlist_cannot_be_rebound_on_resume(self):
+        for path in (self.layout, self.verilog):
+            original = path.read_bytes()
+            path.write_bytes(gzip.compress(b'replacement'))
+            with self.assertRaisesRegex(ValueError, 'pre-check digest'):
+                ecc_flow.check_drc(self.project)
+            with self.assertRaisesRegex(ValueError, 'changed since capture'):
+                ecc_flow.implement('ecc', self.project, 'drc', resume=True)
+            path.write_bytes(original)
+        (self.project / 'drc-inputs.json').unlink()
+        with self.assertRaisesRegex(ValueError, 'missing pre-check'):
+            ecc_flow.implement('ecc', self.project, 'drc', resume=True)
+
+    def test_archived_def_is_only_accepted_against_its_own_prior_digest(self):
+        prior = self.project / 'prior.json'
+        self.write(prior, ecc_flow.check_drc(self.project))
+        (self.project / 'drc-inputs.json').unlink()
+        audit = ecc_flow.check_drc(self.project, archived=prior)
+        self.assertEqual(audit['input_binding'], 'archived_def')
+        self.layout.write_bytes(gzip.compress(b'wrong layout'))
+        with self.assertRaisesRegex(ValueError, 'archived'):
+            ecc_flow.check_drc(self.project, archived=prior)
+
+    def test_lvs_requires_all_rails_no_signal_faults_and_consistent_details(self):
+        for row in self.lvs_data['connectivity']:
+            for fault in ('open', 'short'):
+                row[fault]['count'] = 1
+                self.update_lvs()
+                with self.assertRaisesRegex(ValueError, 'connectivity'):
+                    ecc_flow.check_drc(self.project)
+                row[fault]['count'] = 0
+        self.lvs_data['connectivity'].pop()
+        self.update_lvs()
+        with self.assertRaisesRegex(ValueError, 'groups'):
+            ecc_flow.check_drc(self.project)
+        self.lvs_details.write_bytes(gzip.compress(json.dumps(dict(self.lvs_data, violation_count=1)).encode()))
+        with self.assertRaisesRegex(ValueError, 'details'):
+            ecc_flow.check_drc(self.project)
 
     def test_resume_uses_saved_scope_and_never_promotes_drc_to_harden(self):
         with (patch.object(ecc_flow, 'ROOT', self.root),
@@ -101,6 +187,7 @@ class EccDrcTest(unittest.TestCase):
         layout = (f'{instance}\n- VDD ( * AVDD ) ( * DVDD ) ( * DVDD_DRV )\n'
                   f'- VSS ( * AVSS ) ( * DVSS ) ( * DVSS_DRV )\n{pins}\n')
         self.layout.write_bytes(gzip.compress(layout.encode()))
+        self.capture()
         with patch.object(pll, 'verify'):
             self.write(stats, {'design': {'num_cells_by_type': {}}})
             with self.assertRaisesRegex(ValueError, 'preserve'):
@@ -118,6 +205,11 @@ class EccDrcTest(unittest.TestCase):
     def test_successful_process_with_bad_evidence_fails(self):
         for path, key, value in [
             (self.flow, ('steps', 2, 'state'), 'Incomplete'),
+            (self.lvs_gate, ('checklist', 0, 'state'), 'fail'),
+            (self.lvs_request, ('inputs', 'design', 'verilog'), 'different.v.gz'),
+            (self.lvs_request, ('design_source', 'attempt_id'), 'different'),
+            (self.lvs, ('run', 'state'), 'Failed'),
+            (self.lvs, ('violations_truncated',), True),
             (self.route, ('routing', 'active_nets_connected'), False),
             (self.route, ('routing', 'VR', 'among_net_total_violation_num'), 1),
             (self.route, ('routing', 'VR', 'within_net_total_violation_num'), 1),
@@ -145,7 +237,7 @@ class EccDrcTest(unittest.TestCase):
 
     def test_inconsistent_or_missing_details_do_not_reuse_a_pass(self):
         summary = self.project / 'drc-summary.json'
-        with patch('ecc_flow.run'), patch('builtins.print'):
+        with patch('ecc_flow.invoke'), patch('builtins.print'):
             ecc_flow.implement('ecc', self.project, 'drc')
             self.assertTrue(summary.is_file())
             self.details.write_bytes(gzip.compress(b'[{"violation":"spacing"}]'))

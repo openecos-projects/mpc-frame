@@ -126,3 +126,7 @@ pll-test: pll-verify user-pll-test
 .PHONY: kit-test
 kit-test: pll-verify
 	$(PYTHON) integration/scripts/test_kit.py --repo "$(KIT_REPO)" --commit "$(KIT_COMMIT)" --verilator "$(VERILATOR)"
+
+.PHONY: ecc-audit
+ecc-audit:
+	$(ECC_FLOW) --stage audit $(if $(ECC_WORKSPACE),--workspace "$(ECC_WORKSPACE)") $(if $(ECC_ARCHIVED_SUMMARY),--archived-summary "$(ECC_ARCHIVED_SUMMARY)")
