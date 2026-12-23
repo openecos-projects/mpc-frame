@@ -51,4 +51,6 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 
 后端在 read/link 后、compile 前运行 `constraints/preserve_macros.tcl`。核对硬宏实例、LEF、Liberty、Verilog 端口方向、IO 驱动档位和时钟传播。保护封装到 pad 的外部网络，常量用 tie 单元实现并检查扇出。供电、宏物理视图、布局布线和签核由后端管理。
 
-直通交付的 SDC 模板初始周期为 10 ns。PLL 交付指定板钟 20 ns、参考输入 40 ns 和输出 10 ns。最大输入和输出延迟分别为 2 ns 和 1 ns。按板级要求设置 `FRAME_CLOCK_PERIOD_NS`、`FRAME_INPUT_MAX_NS`、`FRAME_OUTPUT_MAX_NS`、`FRAME_IO_MIN_NS`、`FRAME_INPUT_TRANSITION_NS` 和 `FRAME_OUTPUT_LOAD_PF`。复位释放从上升沿控制逻辑发射，需按实际门控时钟检查。模板不自动切断复位、CDC 或载荷路径。独立重载网表、约束和寄生参数，核对 RC 单位、未约束端点、建立与保持、IO/OE 和电气限制。[复用器 PPA](mux-ppa.md) 只评估局部组合逻辑。
+直通交付的 SDC 模板初始周期为 20 ns。PLL 交付指定板钟 20 ns、参考输入 40 ns 和输出 10 ns。最大输入和输出延迟分别为 2 ns 和 1 ns。按板级要求设置 `FRAME_CLOCK_PERIOD_NS`、`FRAME_INPUT_MAX_NS`、`FRAME_OUTPUT_MAX_NS`、`FRAME_IO_MIN_NS`、`FRAME_INPUT_TRANSITION_NS` 和 `FRAME_OUTPUT_LOAD_PF`。复位释放从上升沿控制逻辑发射，需按实际门控时钟检查。模板不自动切断复位、CDC 或载荷路径。独立重载网表、约束和寄生参数，核对 RC 单位、未约束端点、建立与保持、IO/OE 和电气限制。[复用器 PPA](mux-ppa.md) 只评估局部组合逻辑。
+
+交付目录包含原始工艺模型。启用 PLL 时还会复制上游行为模型、黑盒、LEF、Liberty 和说明文件。请仅在许可允许的范围内分发。上游 [PLL 许可](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L7)待定，公开发布时排除交付目录、PLL 下载缓存和 ECC 工作区。

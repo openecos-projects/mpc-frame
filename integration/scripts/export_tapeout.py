@@ -251,6 +251,21 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             + '\n'.join(f'set frame_macro [get_cells -quiet {{{name}}}]\n'
                          'if {[sizeof_collection $frame_macro] != 1} { error "missing hard macro instance" }\n'
                          'set_dont_touch $frame_macro true' for name in preserved) + '\n')
+        notes = [
+            'Board input clock is 50 MHz (20 ns).',
+            'Review third-party redistribution permissions before sharing this directory.',
+        ]
+        if config['reference']:
+            notes.extend([
+                f"Reference slot 0 runs at {100 if reference_pll else 50} MHz.",
+                'Reference simulation uses PLIC and RCU compatibility views under checks/.',
+                'Supply external flash and PSRAM models for reference simulation.',
+            ])
+        else:
+            notes.append('Reference slot 0 is disabled.')
+        if consumers:
+            notes.append('Shared 100 MHz PLL slots: ' + ', '.join(map(str, consumers)) + '.')
+            notes.append('Abstract PLL only. No PLL GDS. Keep downloaded views out of public releases.')
         (staging / 'README.md').write_text(
             '# CX55 FrameTop logical handoff\n\n'
             'Top: FrameTop; clock/reset/user_io[72:0]. Read synthesis.f using -F semantics.\n'
@@ -261,12 +276,11 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'simulation.f contains actual logical macro views and functional cell models.\n'
             'Use a four-state simulator supporting UDP and MOS switch primitives.\n'
             'For Icarus use -g2012 -gno-assertions. Check assertions separately.\n'
-            'Reference simulation uses PLIC and RCU compatibility views under checks/.\n'
             'elaboration.f contains cell blackboxes for structural lint only, not simulation.\n'
-            'The reference slot uses real RTL and external flash/PSRAM pins, without device models.\n'
             'Physical data, power connectivity, pads for supplies, and placement belong to the backend.\n'
             'Standard cells: ICsprout55 9THVT/9TLVT/9TSVT. simulation.f uses a functional view\n'
-            'with zero-delay timing inputs; originals in models/original/ are retained for provenance only.\n')
+            'with zero-delay timing inputs; originals in models/original/ are retained for provenance only.\n'
+            + '\n'.join(notes) + '\n')
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             **({'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,

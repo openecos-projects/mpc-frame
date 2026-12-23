@@ -1,6 +1,6 @@
 # Logical timing template, sourced after read/link. Units are ns and pF.
 # Override these values before sourcing to match the board and backend budget.
-if {![info exists FRAME_CLOCK_PERIOD_NS]} { set FRAME_CLOCK_PERIOD_NS 10.0 }
+if {![info exists FRAME_CLOCK_PERIOD_NS]} { set FRAME_CLOCK_PERIOD_NS 20.0 }
 if {![info exists FRAME_INPUT_MAX_NS]} { set FRAME_INPUT_MAX_NS 2.0 }
 if {![info exists FRAME_OUTPUT_MAX_NS]} { set FRAME_OUTPUT_MAX_NS 1.0 }
 if {![info exists FRAME_IO_MIN_NS]} { set FRAME_IO_MIN_NS -0.1 }

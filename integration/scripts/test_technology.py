@@ -69,6 +69,9 @@ endmodule
     generated = private / 'build/assembly'
     integrate(private, manifest, generated, available, args.verilator, 240)
     package = export(private, manifest, private / 'build/handoff', available)
+    assert 'FRAME_CLOCK_PERIOD_NS 20.0' in (package / 'constraints/FrameTop.sdc').read_text()
+    notes = (package / 'README.md').read_text()
+    assert 'slot 0 is disabled' in notes and 'PLIC' not in notes
     relocated = work / 'relocated'
     shutil.copytree(package, relocated)
     reference_manifest = private / 'reference.json'
