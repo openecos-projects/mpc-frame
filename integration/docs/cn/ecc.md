@@ -2,7 +2,7 @@
 
 [English](../en/ecc.md)
 
-下文以默认直通组装为例。用户导出请求[共享 PLL](pll.md) 时，`make ecc-drc ECC_RUN=user-pll` 自动读取时钟配置。`REFERENCE_PLL=1` 可额外为槽位 0 启用 PLL。含 PLL 的工程验收到使用抽象宏的填充 DEF，排除 GDS。
+所有组装均含一颗[共享 PLL](pll.md)。`PLL_TIMING=32,0,3` 是 100 MHz 输出约束的缺省值，`PLL_TIMING=bp` 约束 25 MHz。`REFERENCE_PLL=1` 配置槽位 0 的固件和仿真。实板由复位引脚选钟。验收到含抽象宏的填充 DEF，排除 GDS。
 
 默认的 [assembly.json](../../assembly.json) 启用槽位 0 的 reference SoC，包含实际时钟门、CDG IO 与外接存储器接口。ECC 直接读取 [CX55 交付](tapeout.md) 中的综合源文件和工艺单元端口声明。仿真模型和加速存储器不参与综合。使用信号网表视图的客户硬宏缺少完整的 LEF、Liberty 和 GDS 绑定，入口会拒绝这种配置。支持与框架一起综合的 RTL 视图。
 
@@ -23,7 +23,7 @@ make ecc-audit ECC_RUN=chip-drc
 
 `make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
 
-ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。直通工程另核对 GDS 合并完整性。PLL 范围见 [PLL 文档](pll.md)。
+ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。核对一颗已放置的 PLL 和信号、电源引脚关联。PLL 范围见 [PLL 文档](pll.md)。
 
 成功后 `build/ecc/chip-drc/drc-summary.json` 记录证据和 `input_binding=precheck`。`make ecc-audit` 只读复核。复查已归档的 DEF 可指定 `ECC_ARCHIVED_SUMMARY` 指向可信的既有摘要，直接从 impl 派生的工作区另指定 `ECC_WORKSPACE`。这种复核标记为 `archived_def`，只能确认历史 DEF 摘要和现存报告，无法补证检查前的网表摘要。
 
@@ -52,8 +52,8 @@ ecc signoff check --workspace impl --plain
 
 ## 约束与范围
 
-- [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。启用 PLL 时另加 10 ns 的 CKOUT1 时钟根。交付包的独立 SDC 不参与 ECC 流程。
-- [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 预留 140 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。
+- [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。CKOUT1 是独立时钟根，默认周期 10 ns。交付包的独立 SDC 不参与 ECC 流程。
+- [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 预留 140 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。 纯用户组装的纵向边距为 140.4 µm，ECC 将 PLL 固定在左下角 (155.8, 154.8) µm，镜像方向 MX，避开右侧电源过孔阵列。
 - 主线 LEF 的 PFILL2 宽 2 µm，POC 只覆盖一侧的 1 µm。IO 填充列表改用 PFILL1 覆盖这类间隙，保留 PVDDPOC 和独立的 POC 网络。
 - 默认 `ECC_OPT=diff_opt` 使用 ECC 的布局后优化、diff_sizing、CTS 和合法化。IO 环模式下外部端口在 DEF 中缺少独立布线形状，CTS 后的 Sizer 在 clock 端口报 GRT-0042。该配置省略 `timing_optimization`，因此缺少该步骤的建立、保持和电气修复。要复现 Sizer 路径，使用 `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`。
 - 综合映射使用 SS 1.08 V、125 °C。布线后计划用 SS 两温度配 Cworst 和 RCworst、TT 25 °C 配 TYPICAL、FF 两温度配 Cbest 和 RCbest，共九组。两温度为 −40 °C 和 125 °C。IO 供电分别为 2.97、3.30、3.63 V。芯片功耗和电源分析只取 ECC 的 power_analysis 和 emir 结果。

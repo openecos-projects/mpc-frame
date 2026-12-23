@@ -37,7 +37,6 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 | `slot` | 每个宏必填，取值 1..127，不能重复 |
 | `netlist` | 单文件用字符串；多文件或编译条件用 sources/include_dirs/defines 对象 |
 | `rtl_export` | 可选，原 User Kit 的 RTL tar；自动读取 UID、cell、说明、依赖和测试 |
-| `clock` | 从用户导出继承[时钟配置](pll.md)，显式声明须一致。仅有网表时可填 `{"source":"pll"}`，缺省为 50 MHz 板钟 |
 | `uid`、`cell` | 有 rtl_export 时省略；否则从原 artifact.json 填写。显式填写时必须与导出一致 |
 | `view` | 有网表时默认 netlist；只有 rtl_export 时默认 rtl。可设 rtl 排查问题 |
 | `describe` | 可选；默认沿用 RTL 导出的说明 |
@@ -64,7 +63,7 @@ RTL fallback 仅在集成层 build 副本中隔离内部 module/interface/packag
 
 外部模型统一配置在 `integration/libraries.json`，路径相对主仓库。`default_dependencies` 已设为 `["ics55-9t-basic"]`，每个宏无需重复填写 9T 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
 
-生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图、各槽位时钟、`pll_slots` 及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
+生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图、参考固件频率、[共享 PLL](pll.md) 版本 及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
 
 `make assemble` 仅生成上述组装文件，`make lint` 仅生成并检查顶层，`make assembly-test` 仅测试当前配置中的宏，`make macro-test ARTIFACT=<完整摘要>` 单独测试已保存制品。这些是排查问题的入口；日常使用 `make integrate`。框架维护使用 `make regression`，工艺绑定或交付工具变更还需 `make technology-test`。
 

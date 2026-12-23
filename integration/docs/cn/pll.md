@@ -1,66 +1,75 @@
-# 用户设计和参考设计共享 PLL
+# SoC 共享 PLL 与复位配置
 
 [English](../en/pll.md)
 
-每个用户设计在导出时选择时钟。槽位 1–127 可独立于槽位 0 使用 100 MHz，即使组装关闭参考设计也能启动。框架只实例化一个 PLL，同一时刻只有选中的槽位开钟并访问 IO。省略时钟声明的设计使用 50 MHz 板钟。
+[FrameTop](../../rtl/FrameTop.sv) 固定实例化一颗 `PLL_TOP u_pll`。槽位 0 和 1–127 使用同一套配置，只有被选中且存在的设计能开钟和驱动 IO。禁用参考设计也可使用全部时钟模式。
 
-## 用户侧
+## 用户设计
 
-在 User Kit 的 `macro.json` 顶层添加以下字段，保留原有的 `top`、`rtl` 和 `tests`。
+保持 `mpc66-v1` 接口，工作时钟只接 `clock`。`macro.json`、导出包和[组装条目](integration.md)均不接受时钟源字段。用户无需实例化 PLL 或增加配置端口。模板用理想 50 MHz 时钟做功能测试。对 UART 等依赖频率的逻辑，请与集成方约定工作频率、分频参数和时序预算。
 
-```json
-{"clock": {"source": "pll", "frequency_mhz": 100}}
-```
+`make check export` 后可用同一份 RTL 包验证多个频点。网表也沿用单时钟端口，需确认实现满足目标频率。复位期间忽略 `io_in[65:53]`，运行后可正常读写。用户逻辑应允许时钟停止，并在复位时关闭输出。
 
-保持 `mpc66-v1` 的五个端口，RTL 直接使用 `clock`。`source` 可取 `board` 或 `pll`，对应 50 或 100 MHz。可省略 `frequency_mhz`，填写时须为匹配的整数。模板测试台用 `` `MPC_CLOCK_MHZ `` 生成理想时钟，自定义测试台需自行匹配频率。在用户目录运行 `make check` 和 `make export`，将 `dist/` 下的新 tar 交给集成方。改变时钟需重新验证和导出。
+## 板级操作
 
-## 开发侧
+1. 持续提供 50 MHz 板钟。按[复位协议](design-control.md)同步拉高 `reset`，保持至少 20 个上升沿。等待芯片输出释放后再驱动复用线。仿真在拉高复位后先空出一个板钟周期，实板需满足 IO 关断时间。
+2. 驱动 `user_io[6:0]` 选槽，并按下表驱动 `user_io[72:60]`。所有选择位至少在复位期间最后两个板钟上升沿保持稳定，满足建立和保持时间。直通可将 13 位全置零。不要悬空。
+3. 同步释放复位，撤销外部配置驱动并切换到用户 IO 协议。确保用户输出使能之前板端已释放。直接使用永久强上拉或强下拉会干扰用户输出。
+4. 运行时全部 66 位载荷可用，复用线的变化不会切换时钟或槽位。重新选槽、改变频率或从失钟故障恢复时，重新执行整个复位序列。
 
-按[开发者入口](../../../README.md)准备工具。本地联合开发可用 `make setup MACRO_TOOLS=../mpc-user-kit`。将导出包放在 `integration/exports/` 下，在 `integration/assembly.json` 中填写实际文件名。以下组装只含一个用户设计。
+| 外部引脚 | 复位时的功能 | 运行时的用户位 |
+| --- | --- | --- |
+| `user_io[72]` | `pll_en` | 65 |
+| `user_io[71]` | `pll_bp` | 64 |
+| `user_io[70:63]` | `pll_n[7:0]` | 63:56 |
+| `user_io[62]` | `pll_select` | 55 |
+| `user_io[61:60]` | `pll_od[1:0]` | 54:53 |
+
+| `pll_en` | `pll_bp` | N | SELECT | OD | 13 位配置示例 | 用户时钟 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 任意 | 任意 | 任意 | 任意 | `0x0000` | 50 MHz 板钟直通，宏 EN 和 REFCLK 均低 |
+| 1 | 1 | 任意 | 任意 | 任意 | `0x1800` | 25 MHz，宏 BP 传递 REFCLK |
+| 1 | 0 | 32 | 0 | 3 | `0x1103` | 100 MHz |
+| 1 | 0 | 32 | 0 | 2 | `0x1102` | 200 MHz |
+| 1 | 0 | 20 | 1 | 2 | `0x10A6` | 250 MHz |
+
+板钟二分频得到 25 MHz REFCLK。倍频模式下 `FVCO = 25 × N × (1 + SELECT)` MHz，`FOUT = FVCO / 2^OD`，OD 取 0–3。[PLL_V02p2 规格](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) 要求 N ≥ 17 且 VCO 在 500–1200 MHz。SELECT 为 0 时可用 N=20–48，为 1 时可用 N=17–24。共 148 组参数，计算输出在 62.5–1200 MHz 之间，部分组合频率相同。实际可用频率取决于整条时钟路径和用户设计的时序。
+
+非法倍频组合和空槽保持隔离，宏 EN 和 REFCLK 为低，所有槽位关钟并保持复位。四态仿真也检查未定义的必要位。硬件不能可靠检测悬空或亚稳态输入。
+
+## 启动与失钟
+
+[控制器](../../rtl/FramePllControl.sv) 在板钟域启动。BP 和倍频都先提供两个完整 REFCLK 周期，再使能宏。BP 固定使用安全的内部参数 `32,0,3`，输出由宏的 BP 引脚选择。直通无需等待 PLL。芯片保留电源连接，关闭表示停用宏及其参考时钟。
+
+PLL 无 LOCK 引脚，规格只给出 15 µs 典型启动时间。EN 后等待 1024 个板钟周期（20.48 µs），再通过跨域请求应答确认输出活动。门控在低相位打开，槽位至少收到两个复位有效的时钟上升沿，随后释放复位和 IO。连续 32 个板钟周期未收到应答将锁存故障。输出停在高电平时仍会隔离，门控在时钟恢复到低电平后关闭。
+
+活动检测依赖持续的板钟，不能保证频率精度、锁定或最坏启动时间。上游模型可能在参考输入停止后继续振荡，失钟测试在门控前注入停钟。
+
+## 集成和验证
+
+`make setup` 安装固定版本 Kit 并调用 `make pll-setup`。设置 `ICS55_PLL_ROOT` 可使用本地原始视图。`make pll-verify` 按[清单](../../technology/cx55/pll.sha256)逐项校验。仅含用户设计的组装示例为
 
 ```json
 {"reference": false, "macros": [{"slot": 42, "rtl_export": "exports/user.tar"}]}
 ```
 
 ```sh
-make pll-setup
 make integrate
 make regression
-make tapeout-export TAPEOUT_OUTPUT=build/handoff-user-pll
-make ecc-drc ECC_RUN=user-pll
-make ecc-status ECC_RUN=user-pll
+make kit-test
+make tapeout-export TAPEOUT_OUTPUT=build/handoff-200 PLL_TIMING=32,0,2
+make ecc-drc ECC_RUN=user-200 PLL_TIMING=32,0,2
+make ecc-audit ECC_RUN=user-200
 ```
 
-[集成配置](integration.md)自动继承导出的 `clock`。同时提交网表和 RTL 导出时也按此声明接入，组装中冲突的时钟声明会报错。只有信号网表时，在同一槽位条目显式填写 `"clock": {"source": "pll"}`。此类网表支持逻辑集成，缺少用户宏物理视图时无法直接跑 ECC。上例使用可综合的 RTL。
+`REFERENCE_PLL=1` 仅适用于启用槽位 0 的组装。它让参考固件、SoC 包和[参考仿真](../../reference/docs/verilator.md)使用 100 MHz 配置，默认使用 50 MHz。实板仍由引脚选择。参考固件只验证这两档，其他频点需适配固件和外设。`make reference-test` 和 `make reference-test REFERENCE_PLL=1` 分别覆盖启动、UART、GPIO 和 PSRAM。
 
-将 `reference` 设为 `true` 后，槽位 0 默认使用 50 MHz。需要它也使用 PLL 时，在各条构建命令中加 `REFERENCE_PLL=1`。禁用参考设计时该选项会报错。普通 `make integrate` 用轻量占位实现槽位 0，完整固件仿真和 CX55 交付使用真实 SoC。后端环境见 [ECC](ecc.md)。
+`make user-pll-test` 在工艺 pad 上遍历全部 8192 个配置字的译码，测量全部 148 组倍频的输出周期，验证复位、IO 交接、非法配置及失钟。`make kit-test` 使用固定模板的一份导出包验证多档时钟和重复实例。`make pll-test` 还检查控制器、停高停低、重启、选槽中断和参考 XIP。完整回归总是执行 PLL 测试。
 
-```sh
-make regression REFERENCE_PLL=1
-make reference-test REFERENCE_PLL=1 REFERENCE_TEST=psram FAST_FLASH=0 FAST_PSRAM=0
-make ecc-drc REFERENCE_PLL=1 ECC_RUN=shared-pll
-```
+## 后端范围
 
-`make pll-setup` 用 curl 将[固定的 PLL_V02p2](https://github.com/openecos-projects/ics55_ecos_pll/tree/ada5bed6c7997c6737af173830a23ab1b43caf19)安装到忽略的 `.local/ics55_ecos_pll`。已有副本可以用绝对路径 `ICS55_PLL_ROOT` 指定。`make pll-verify` 按[清单](../../technology/cx55/pll.sha256)逐项验证上游原文件。不同组装和配置使用新的输出目录与 ECC 工程名。向其他团队提供交付包前应核准该 IP 的分发许可，上游说明仍标为待定。
+`PLL_TIMING` 只设置[交付 SDC](tapeout.md) 和 [ECC](ecc.md) 的 CKOUT1 约束。默认 `32,0,3` 对应 10 ns，`bp` 对应 40 ns，也可传入合法的 `N,SELECT,OD`。板钟根始终为 20 ns，交付 SDC 另建 REFCLK 二分频约束。每种目标模式需独立核对时序、IO 预算和 CDC。约束不会改写硬件引脚或用户包。
 
-## 时钟与复位
+仿真使用原始行为模型，综合使用显式黑盒。ECC 的布局目标密度默认为 0.55，可用 `ECC_PLACEMENT_DENSITY` 覆盖，范围为大于 0 且不超过 1。每次换输入请指定新 `ECC_RUN`。宏 LEF 为 200 µm × 120 µm。MAX/WCL、TYP、MIN/ML 使用 max、typ、min Liberty，缺少宏内时序弧。抽象实验将 AVDD、DVDD、DVDD_DRV 接 VDD，将 AVSS、DVSS、DVSS_DRV 接 VSS。模拟电源方案仍需确认。
 
-[FrameTop](../../rtl/FrameTop.sv) 中的 `u_pll` 按名称连接。独立的[控制器](../../rtl/FramePllControl.sv)在未门控的板钟域工作，选中任一 PLL 槽位后先将 50 MHz 除二，再拉高 EN。配置固定为 `BP=0`、`N=32`、`SELECT=0`、`OD=3`。参考时钟 25 MHz，VCO 800 MHz，CKOUT1 为 100 MHz。切回 50 MHz 需要重建直通配置。PLL 自带旁路会输出 25 MHz，当前没有软件运行时切换。
-
-[宏规格](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97)只给出 15 µs 典型启动时间，宏无 LOCK 引脚。EN 后等待 1024 个板钟周期（20.48 µs），再检查输出分频反馈，经过同步器开门。槽位收到两个复位有效的上升沿后才释放复位并放行 IO。启动等待结束后，连续 32 个板钟周期没有同步反馈变化会锁存故障并隔离槽位。恢复遵循[外部复位和重新选槽](design-control.md)协议。
-
-反馈只观察输出活动，不能保证频率精度、模拟锁定或最坏启动时间。检测依赖板钟持续运行。上游模型在参考输入停止后仍可能继续输出，独立测试在反馈和门控之前注入输出停钟。启动上限、电源完整性和真实失钟行为仍需器件数据与硬件验证。
-
-## 验证与交付范围
-
-`make user-pll-test` 用 User Kit 导出两个设计，检查单用户、重复实例、混合时钟和共享 PLL。测试在工艺 pad 上检查时钟周期、复位和 IO，并注入停钟。完整回归读取 `assembly.lock.json`，发现 PLL 槽位时运行 `make pll-test`。`reference=false` 时跳过参考固件。
-
-`make pll-test` 包含上述测试，还单独检查频率、复位、停钟隔离和重启，再用 9T、CDG 和原始 PLL 模型检查可迁移交付。混合测试检查用户槽位 7、空槽 127、启动中断、reference 首条 Flash 命令与重新选槽。PLL 完整回归额外执行此目标，并用[实际事件时间](../../reference/docs/verilator.md)运行启动、UART、GPIO、PSRAM。固件 CPU、定时器和 SoC 包随配置选择 50 或 100 MHz。
-
-仿真编译官方行为模型。综合使用单独添加显式黑盒属性的声明，原始文件和来源摘要随包保存。交付 SDC 保留 1/2 与 2 倍的时钟关系。ECC 的物理实现使用板钟端口 20 ns 和 `u_pll/CKOUT1` 10 ns 两个时钟根。`REFCLK` 是分频器驱动的宏输入。此配置避免时钟树归属重叠，也避开 ECC 原生解析器无法执行的派生时钟 Tcl 循环。
-
-后端使用 200 µm × 120 µm 的 LEF。三份 Liberty 仅提供引脚信息，MAX/WCL、TYP、MIN/ML 分别加载 max、typ、min，缺少宏内时序弧。抽象布局试验将 AVDD、DVDD、DVDD_DRV 映射到 VDD，将 AVSS、DVSS、DVSS_DRV 映射到 VSS。实际模拟电源与地连接方案需要单独确认。
-
-PLL 工程的 ECC 布局目标密度为 0.55。直通模式沿用工具默认值。可用 `ECC_PLACEMENT_DENSITY` 覆盖布局目标，值须大于 0 且不超过 1。该参数不改变 `core_util` 或芯片尺寸。修改参数后请使用新的 `ECC_RUN` 复验。
-
-PLL 模式的 `drc-summary.json` 记录 `filled_def_with_abstract_pll`，核对综合宏数量、固定宏、引脚关联、布线连通和填充 DEF 的内置 DRC。PLL GDS 不在公开包中，`gds_verified=false`。直通模式保留原 GDS 合并完整性检查。两种模式均不据此宣称时序收敛、宏内部几何合规或工艺签核。
+`drc-summary.json` 的 `filled_def_with_abstract_pll` 仅覆盖合成宏数量、放置和引脚、连通性及填充 DEF 的 ECC 检查。上游未提供 PLL GDS，`gds_verified=false`。不覆盖宏内几何、时序收敛、模拟行为或代工厂签核。上游授权待确认，公开分发排除下载视图和含模型的交付目录。

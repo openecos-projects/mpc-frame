@@ -1,66 +1,75 @@
-# Shared PLL for user designs and the reference SoC
+# Shared SoC PLL and reset straps
 
 [中文说明](../cn/pll.md)
 
-Each user design selects a clock at export. Slots 1–127 can use 100 MHz independently of slot 0, including when the reference SoC is absent. The frame instantiates one PLL. Only the selected slot receives a clock and accesses IO. An omitted declaration selects the 50 MHz board clock.
+[FrameTop](../../rtl/FrameTop.sv) instantiates exactly one `PLL_TOP u_pll`. Slots 0–127 use the same controls. Only the selected, populated slot can receive a clock and drive pads. All clock modes also work with the reference design disabled.
 
-## User setup
+## User design
 
-Add this field at the top level of the User Kit `macro.json` alongside `top`, `rtl` and `tests`.
+Keep the `mpc66-v1` interface and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
-```json
-{"clock": {"source": "pll", "frequency_mhz": 100}}
-```
+Run `make check export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[65:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
-Keep the five `mpc66-v1` ports and use `clock` in RTL. `source` selects `board` at 50 MHz or `pll` at 100 MHz. The optional `frequency_mhz` must match as an integer. The template bench derives an ideal clock from `` `MPC_CLOCK_MHZ ``. Match this frequency in custom benches. Run `make check` and `make export` in the user project and submit the tar from `dist/`. Repeat these steps after changing the clock.
+## Board procedure
 
-## Developer setup
+1. Supply a continuous 50 MHz clock. Follow the [reset protocol](design-control.md) and assert `reset` synchronously for at least 20 rising edges. Wait until the chip releases the pads before driving straps. The bench waits a board cycle. Account for actual IO disable time on hardware.
+2. Drive `user_io[6:0]` for the slot and `user_io[72:60]` as shown below. Hold all selection bits stable across at least the last two rising edges under reset with adequate setup and hold. Drive all zeros for direct operation. Avoid floating inputs.
+3. Release reset synchronously and relinquish the strap drivers at deassertion. Switch to the user's IO protocol before its outputs enable. Permanent strong pulls can interfere with those outputs.
+4. All 66 payload bits are available at runtime. Changes on the pins cannot reselect the clock or slot. Repeat the whole reset sequence to change slot, retune or recover from a clock fault.
 
-Prepare the tools from the [developer guide](../../../README.en.md). Use `make setup MACRO_TOOLS=../mpc-user-kit` for local development. Put the archive under `integration/exports/` and use its actual filename in `integration/assembly.json`. This example contains one user design.
+| External pads | During reset | User bits during operation |
+| --- | --- | --- |
+| `user_io[72]` | `pll_en` | 65 |
+| `user_io[71]` | `pll_bp` | 64 |
+| `user_io[70:63]` | `pll_n[7:0]` | 63:56 |
+| `user_io[62]` | `pll_select` | 55 |
+| `user_io[61:60]` | `pll_od[1:0]` | 54:53 |
+
+| `pll_en` | `pll_bp` | N | SELECT | OD | Example word | Slot clock |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Any | Any | Any | Any | `0x0000` | 50 MHz direct, macro EN and REFCLK low |
+| 1 | 1 | Any | Any | Any | `0x1800` | 25 MHz, BP passes REFCLK |
+| 1 | 0 | 32 | 0 | 3 | `0x1103` | 100 MHz |
+| 1 | 0 | 32 | 0 | 2 | `0x1102` | 200 MHz |
+| 1 | 0 | 20 | 1 | 2 | `0x10A6` | 250 MHz |
+
+The board clock divides by two to produce a 25 MHz REFCLK. In multiplier mode `FVCO = 25 × N × (1 + SELECT)` MHz and `FOUT = FVCO / 2^OD` for OD from 0 to 3. The [PLL_V02p2 specifications](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) require N ≥ 17 and a 500–1200 MHz VCO. Use N=20–48 for SELECT=0 or N=17–24 for SELECT=1. The 148 tuples span 62.5–1200 MHz with some equivalent frequencies. Achievable frequency depends on the clock path and design timing.
+
+Invalid multiplier combinations and empty slots leave EN and REFCLK low, gates closed, resets asserted and pad drivers off. Four-state tests also exercise unknown required bits. Hardware cannot reliably detect floating or metastable inputs.
+
+## Startup and clock loss
+
+The [controller](../../rtl/FramePllControl.sv) starts in the board domain. BP and multiplier modes both supply two complete REFCLK periods before EN. BP uses a safe internal tuple `32,0,3` and selects the macro bypass pin. Direct mode skips PLL startup. Supplies remain connected when EN and REFCLK are disabled.
+
+The macro has no LOCK output and specifies 15 µs typical startup only. After EN, the controller waits 1024 board cycles (20.48 µs) and checks activity with a cross-domain request and acknowledgment. The gate opens in a low phase. The slot receives at least two rising edges under reset before reset and IO isolation release. After 32 board cycles without a response the fault latches. Isolation works even on a high stall. The gate closes when the clock returns low.
+
+Activity detection relies on the board clock. It cannot guarantee frequency accuracy, lock or worst-case acquisition time. The vendor model may continue oscillating after a reference loss. Tests inject a stall before gating.
+
+## Integration and validation
+
+`make setup` installs the pinned Kit and invokes `make pll-setup`. Set `ICS55_PLL_ROOT` for local upstream views. `make pll-verify` checks the [manifest](../../technology/cx55/pll.sha256). An assembly with a single user slot looks like this.
 
 ```json
 {"reference": false, "macros": [{"slot": 42, "rtl_export": "exports/user.tar"}]}
 ```
 
 ```sh
-make pll-setup
 make integrate
 make regression
-make tapeout-export TAPEOUT_OUTPUT=build/handoff-user-pll
-make ecc-drc ECC_RUN=user-pll
-make ecc-status ECC_RUN=user-pll
+make kit-test
+make tapeout-export TAPEOUT_OUTPUT=build/handoff-200 PLL_TIMING=32,0,2
+make ecc-drc ECC_RUN=user-200 PLL_TIMING=32,0,2
+make ecc-audit ECC_RUN=user-200
 ```
 
-The [assembly](integration.md) inherits `clock` from the export, including when a netlist accompanies it. A conflicting declaration fails integration. For a standalone signal netlist specify `"clock": {"source": "pll"}` in its slot entry. Logical integration accepts these netlists. ECC needs physical views for user hard macros. The example above uses synthesizable RTL.
+`REFERENCE_PLL=1` requires slot 0 and configures reference firmware, the SoC package and [reference simulation](../../reference/docs/verilator.en.md) for 100 MHz. The default is 50 MHz. Physical pins still select the actual mode. Only these two reference firmware configurations are tested. Adapt firmware and peripherals for other rates. `make reference-test` and `make reference-test REFERENCE_PLL=1` cover boot, UART, GPIO and PSRAM.
 
-With `reference` set to `true`, slot 0 defaults to 50 MHz. Add `REFERENCE_PLL=1` to each build command for slot 0 to share the PLL. This flag requires the reference SoC. `make integrate` uses a placeholder in slot 0. Full firmware simulation and CX55 handoffs use the real SoC. See [ECC](ecc.md) for the backend environment.
+`make user-pll-test` sweeps all 8192 reset words through process pads for decode, measures all 148 multiplier periods and checks reset sequencing, pad ownership, invalid inputs and clock loss. `make kit-test` exercises one template export at multiple rates and in repeated slots. `make pll-test` adds the controller, high and low stalls, restart, interrupted startup and reference XIP. Full regression always runs PLL tests.
 
-```sh
-make regression REFERENCE_PLL=1
-make reference-test REFERENCE_PLL=1 REFERENCE_TEST=psram FAST_FLASH=0 FAST_PSRAM=0
-make ecc-drc REFERENCE_PLL=1 ECC_RUN=shared-pll
-```
+## Backend scope
 
-`make pll-setup` downloads the [pinned PLL_V02p2 bundle](https://github.com/openecos-projects/ics55_ecos_pll/tree/ada5bed6c7997c6737af173830a23ab1b43caf19) using curl into the ignored `.local/ics55_ecos_pll` directory. To use an existing copy, set `ICS55_PLL_ROOT` to its absolute path. `make pll-verify` checks all original files against the [manifest](../../technology/cx55/pll.sha256). Give each assembly and configuration a fresh output directory and ECC run name. The upstream license is pending. Confirm redistribution rights before sharing the handoff.
+`PLL_TIMING` sets only the CKOUT1 constraint in the [handoff SDC](tapeout.md) and [ECC](ecc.md). The default `32,0,3` gives 10 ns. Use `bp` for 40 ns or pass a valid `N,SELECT,OD`. The board root stays at 20 ns. The portable SDC also describes REFCLK divide-by-two. Check timing, IO budgets and CDC separately per operating mode. A constraint leaves pad settings and user exports unchanged.
 
-## Clock and reset
+Simulation uses the original behavioral model. Synthesis uses an explicit blackbox. ECC placement targets 0.55 density by default. Override with `ECC_PLACEMENT_DENSITY` greater than 0 and at most 1. Choose a new `ECC_RUN` when inputs change. The macro LEF measures 200 µm × 120 µm. MAX/WCL, TYP and MIN/ML use max, typ and min Liberty views without internal timing arcs. Abstract experiments map AVDD, DVDD and DVDD_DRV to VDD and AVSS, DVSS and DVSS_DRV to VSS. Analog supply design remains open.
 
-[FrameTop](../../rtl/FrameTop.sv) connects `u_pll` by name. The [controller](../../rtl/FramePllControl.sv) runs from the ungated board clock. Selecting any PLL slot starts the divide-by-two reference before EN. With `BP=0`, `N=32`, `SELECT=0` and `OD=3`, REFCLK is 25 MHz, the VCO is 800 MHz and CKOUT1 is 100 MHz. Rebuild with the direct configuration for 50 MHz. The macro's own bypass would deliver 25 MHz. Software cannot switch the clock live.
-
-The [macro specification](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) gives a typical startup time of 15 µs and exposes no LOCK output. After EN the controller waits 1024 board cycles (20.48 µs), checks divided output activity and synchronizes gate release. Two rising slot edges under reset precede reset release and IO enable. Once the guard interval expires, 32 board cycles without a synchronized feedback transition latch a fault and isolate the selected slot. Recover through the [external reset and selection protocol](design-control.md).
-
-Feedback detects activity only. It cannot prove frequency accuracy, analog lock or a maximum acquisition time. Detection requires a running board clock. The vendor model can keep oscillating after REFCLK stops, so the standalone test interrupts the output before feedback and gating. Device characterization and hardware checks remain necessary.
-
-## Verification and handoff
-
-`make user-pll-test` exports two designs through the User Kit. It checks a single user, repeated instances, mixed clocks and a shared PLL, verifying clock periods, reset, IO at the pads and fault isolation. Full regression reads `assembly.lock.json` and runs `make pll-test` whenever a slot uses the PLL. It skips reference firmware when `reference=false`.
-
-`make pll-test` includes the user tests and checks startup, frequency, reset, a stopped output and restart. It then exercises a relocated package with the real 9T, CDG and PLL models. The mixed assembly covers user slot 7, empty slot 127, aborted startup, the reference Flash command and reselection. The full PLL regression includes this test and runs boot, UART, GPIO and PSRAM with [timed simulation](../../reference/docs/verilator.en.md). The CPU, timer and generated SoC package use the selected 50 or 100 MHz clock.
-
-Simulation uses the original behavioral model. Synthesis uses a separate declaration with an explicit blackbox attribute. The handoff retains the original views and hashes. Its SDC preserves the divide-by-two and multiply-by-two relationships. ECC uses two physical clock roots, the 20 ns board port and 10 ns `u_pll/CKOUT1`. The divider drives the REFCLK input. This avoids overlapping CTS ownership and generated-clock Tcl loops unsupported by ECC's native reader.
-
-The abstract layout uses a 200 µm × 120 µm LEF. The three Liberty files provide pin information without internal timing arcs. MAX/WCL, TYP and MIN/ML load max, typ and min respectively. For this experiment AVDD, DVDD and DVDD_DRV map to VDD, while AVSS, DVSS and DVSS_DRV map to VSS. The final analog supply and ground plan requires separate review.
-
-PLL projects set the ECC placement density target to 0.55. Direct projects use the tool default. Use `ECC_PLACEMENT_DENSITY` to override the target with a value above 0 and at most 1. This keeps `core_util` and the die dimensions unchanged. Revalidate in a new `ECC_RUN` after changing the target.
-
-In PLL mode `drc-summary.json` records `filled_def_with_abstract_pll`. The checks cover macro count, placement, pin associations, routed connectivity and ECC's built-in DRC on the filled DEF. The public bundle omits PLL GDS, so `gds_verified=false`. Direct builds retain the GDS merge integrity check. Timing closure, internal macro geometry and foundry signoff remain outside both scopes.
+`filled_def_with_abstract_pll` in `drc-summary.json` covers synthesized instance count, placement, pin associations, connectivity and ECC checks on the filled DEF. The upstream bundle lacks PLL GDS, so `gds_verified=false`. Internal geometry, timing closure, analog performance and foundry signoff are outside scope. Exclude downloaded views and model-bearing handoffs from public releases pending licensing review.

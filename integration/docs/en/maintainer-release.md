@@ -12,7 +12,7 @@
 
 1. Validate the Kit and make the commit available on a candidate branch or tag. Pin the final SHA in Frame. Update the pin when adopting a different template for joint tests.
 2. Run the following in a clean Frame clone. Select GitHub explicitly to exclude local repositories. Verify CI results for both candidate commits.
-3. Test a plain RTL archive without clock metadata, a board design and a PLL design. Format 3 board exports omit `clock` and resolve to 50 MHz. PLL exports must declare 100 MHz. Upgrade importers that reject PLL exports. Check process dependencies separately and remap and validate netlists targeting other libraries.
+3. Run the same format 3 export under multiple strap settings. Check that exports and assembly reject a `clock` field. Verify the reset protocol against the handoff, then review process models, netlists and target frequency.
 4. Upgrade all receiving installations before switching the default Kit export and Pages. To roll back, stop new exports first and keep a compatible importer available until outstanding archives have been processed.
 
 ```sh
@@ -20,14 +20,14 @@ unset MACRO_TOOLS
 export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
 make setup
 make source-tree-check docs-check manifest-test
-make pll-setup
+make pll-verify
 make technology-test pll-test kit-test
 make regression
 make reference-test REFERENCE_PLL=1
 git diff --check
 ```
 
-Repeat [ECC checks](ecc.md) for changed hardware inputs. Retain commit IDs, assembly, tool and process inputs, complete results and failed attempts. Distinguish the board and abstract PLL scopes.
+Repeat [ECC checks](ecc.md) for changed hardware inputs. Retain commit IDs, assembly, tool and process inputs, complete results and failed attempts. All modes use a filled DEF with an abstract PLL.
 
 ## Distribution
 

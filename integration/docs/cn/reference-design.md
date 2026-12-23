@@ -2,7 +2,7 @@
 
 [English](../en/reference-design.md)
 
-`REFERENCE_PLL=1` 将槽位 0 的工作频率设为 100 MHz。用户槽位独立选择[共享 PLL](pll.md) 或 50 MHz 板钟。
+`REFERENCE_PLL=1` 为槽位 0 生成 100 MHz 固件和仿真激励，缺省为 50 MHz。实际工作频率由复位时的[共享 PLL 引脚](pll.md)决定，运行参考固件时请匹配配置。
 
 `integration/reference/` 是 `mpc-frame` 当前附带的 SoC 参考设计。
 

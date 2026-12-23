@@ -11,8 +11,8 @@ This document defines the synthesizable control contract for `FrameTop`.
 - `reset` is active high and must be asserted and released synchronously to `clock`.
 - Each reset assertion starts a new design selection cycle.
 - `reset` must remain asserted for at least 20 rising clock edges.
-- `user_io[6:0]` must remain stable for at least two rising clock edges before reset is released.
-- Changes to `user_io[6:0]` after reset release do not affect the running design.
+- Wait for chip outputs to release before driving [clock straps](pll.md) on `user_io[72:60]`. Hold the straps and `user_io[6:0]` stable across at least the last two rising edges in reset. Relinquish strap drivers at reset deassertion.
+- The slot and clock settings remain frozen during operation. The active design owns all of `user_io[72:7]`.
 
 ## Selection sequence
 

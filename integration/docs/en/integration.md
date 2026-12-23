@@ -37,7 +37,6 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 | slot | Required per macro; unique integer in 1..127 |
 | netlist | A string for one file, or a sources/include_dirs/defines object |
 | rtl_export | Optional original User Kit RTL tar; supplies UID, cell, description, dependencies, and tests |
-| clock | Inherit the [clock](pll.md) from the export. Explicit settings must match. A netlist alone accepts `{"source":"pll"}` and defaults to the 50 MHz board clock |
 | uid, cell | Omit with rtl_export; otherwise copy from the original artifact.json. Explicit values must match the export |
 | view | Defaults to netlist when present, otherwise rtl. Set rtl for fallback debugging |
 | describe | Optional; defaults to the RTL export description |
@@ -64,7 +63,7 @@ RTL fallback isolates internal modules/interfaces/packages only in integration b
 
 External models live in `integration/libraries.json`, with paths relative to the integration repository. Its `default_dependencies` is `["ics55-9t-basic"]`, so individual macros need not repeat the 9T library. Register additional libraries and reference them in dependencies. RTL export dependencies are inherited automatically and must match the configured model hashes. Library names must be unique and libraries cannot redeclare the same cell. Change technology defaults in this shared configuration.
 
-Generated files live in `build/assembly/`: FrameMacroInstances.svh directly instantiates macros; simulation.f contains selected views and functional models; synthesis.f uses blackbox boundaries for netlist macros; assembly.lock.json records resolved slots, versions, cells, views, clocks, `pll_slots` and library hashes automatically. Use file lists with `-F`; paths are relative to each list.
+Generated files live in `build/assembly/`: FrameMacroInstances.svh directly instantiates macros; simulation.f contains selected views and functional models; synthesis.f uses blackbox boundaries for netlist macros; assembly.lock.json records resolved slots, versions, cells, views, reference firmware frequency, [shared PLL](pll.md) revision and library hashes automatically. Use file lists with `-F`; paths are relative to each list.
 
 For debugging, `make assemble` only generates assembly files, `make lint` generates and lints the top, `make assembly-test` tests the configured macros, and `make macro-test ARTIFACT=<full-digest>` tests a stored artifact. Use `make integrate` for daily work. Framework maintenance uses `make regression`; process binding or handoff changes also require `make technology-test`.
 

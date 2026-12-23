@@ -12,7 +12,7 @@
 
 1. 先验证 Kit，在非默认分支或候选标签保留可下载的提交。确认 Frame 引用最终 SHA。需要更新锁定的模板测试时也要更新该引用。
 2. 在干净的 Frame 克隆运行以下命令。显式指定 GitHub，确认没有借用同机仓库。核对两个候选提交对应的 CI。
-3. 分别试交无时钟声明的 RTL、板钟和 PLL 包。格式 3 的板钟包省略 `clock`，按 50 MHz 解析。PLL 包必须显式声明 100 MHz。旧接收端拒收 PLL 包时，先升级接收端。工艺依赖另行核查，旧库网表需重新映射和验证。
+3. 验证同一个格式 3 的用户包能在多种时钟下运行，确认导出和组装均拒绝 `clock` 字段，复位期间的选择与交付说明一致。核对工艺模型、网表和目标频率。
 4. 升级全部接收端后，再切换 Kit 默认导出和 Pages。回退时先暂停新包导出，保留能接收已提交包的接收端直至处理完成。
 
 ```sh
@@ -20,14 +20,14 @@ unset MACRO_TOOLS
 export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
 make setup
 make source-tree-check docs-check manifest-test
-make pll-setup
+make pll-verify
 make technology-test pll-test kit-test
 make regression
 make reference-test REFERENCE_PLL=1
 git diff --check
 ```
 
-硬件输入变更还需运行 [ECC 检查](ecc.md)。保留具体 SHA、组装、工具与工艺输入、完整报告和失败记录。板钟和抽象 PLL 的验收范围不同。
+硬件输入变更还需运行 [ECC 检查](ecc.md)。保留具体 SHA、组装、工具与工艺输入、完整报告和失败记录。所有模式的物理验收范围均为含抽象 PLL 的填充 DEF。
 
 ## 分发范围
 

@@ -5,7 +5,7 @@
 Python 3.12、pyslang 12.2.0 和 Verilator 5.050 是自动验收基线。集成工作区另外安装 PyYAML，用于 reference 配置与交付包生成；make setup 已包含。
 
 - `source-check` 检查 Git 索引、契约单测、双语文档、相对链接及 diff。
-- `frame-regression` 运行快速回归、工艺模型测试和 `make pll-test kit-test`。固定 Kit 模板分别导出 50 和 100 MHz 包。测试覆盖板钟重复槽位、同引脚反馈负例、用户独立 PLL 和参考设计共享 PLL 的芯片引脚仿真。
+- `frame-regression` 运行快速回归、工艺模型测试和 `make pll-test kit-test`。使用同一个固定模板导出包验证直通、BP、倍频、重复槽位、同引脚反馈负例和参考设计共享。
 - `reference-regression` 用 RISC-V 工具链分别验证板钟与 100 MHz PLL 下的参考固件。
 
 独立 [mpc-user-kit 仓库](https://github.com/openecos-projects/mpc-user-kit) 自行运行 User Kit CI 和 Documentation Pages：前者验证工具单元测试和临时项目中的初始化、仿真、波形、RTL 导出及清理；后者构建双语用户文档，PR 只构建，main 更新后部署到[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。主仓库只运行上述三个集成 CI 作业，不复制或发布 User Kit。
