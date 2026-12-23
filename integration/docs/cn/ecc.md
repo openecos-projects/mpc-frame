@@ -53,7 +53,7 @@ ecc signoff check --workspace impl --plain
 ## 约束与范围
 
 - [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。CKOUT1 是独立时钟根，默认周期 10 ns。交付包的独立 SDC 不参与 ECC 流程。
-- [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 预留 140 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。 纯用户组装的纵向边距为 140.4 µm，ECC 将 PLL 固定在左下角 (155.8, 154.8) µm，镜像方向 MX，避开右侧电源过孔阵列。
+- [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 横向预留 140 µm、纵向预留 140.4 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。所有组装均由 ECC 将 PLL 固定在左下角 (155.8, 154.8) µm，镜像方向 MX，避开右侧 MET5 电源连接，保持 MET3 条带与 MET4 过孔阵列的间距。每次更换设计后仍需检查填充 DEF 的连通性与 DRC。
 - 主线 LEF 的 PFILL2 宽 2 µm，POC 只覆盖一侧的 1 µm。IO 填充列表改用 PFILL1 覆盖这类间隙，保留 PVDDPOC 和独立的 POC 网络。
 - 默认 `ECC_OPT=diff_opt` 使用 ECC 的布局后优化、diff_sizing、CTS 和合法化。IO 环模式下外部端口在 DEF 中缺少独立布线形状，CTS 后的 Sizer 在 clock 端口报 GRT-0042。该配置省略 `timing_optimization`，因此缺少该步骤的建立、保持和电气修复。要复现 Sizer 路径，使用 `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`。
 - 综合映射使用 SS 1.08 V、125 °C。布线后计划用 SS 两温度配 Cworst 和 RCworst、TT 25 °C 配 TYPICAL、FF 两温度配 Cbest 和 RCbest，共九组。两温度为 −40 °C 和 125 °C。IO 供电分别为 2.97、3.30、3.63 V。芯片功耗和电源分析只取 ECC 的 power_analysis 和 emir 结果。

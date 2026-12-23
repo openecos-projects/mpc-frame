@@ -1,7 +1,13 @@
 # FrameTop with the CDG signal and supply ring. Geometry in micrometres.
 [params.floorplan]
-core_margin = [140, 140]
+# Align the vertical margin to 78 standard-cell rows.
+core_margin = [140, 140.4]
 core_util = 0.16
+
+# Keep the PLL away from right-hand MET5 supply connections and align
+# clipped MET3 stripes between the MET4 rail vias at x=151 and 356 um.
+[params.macro]
+placements = [{instance = "u_pll", x = 155.8, y = 154.8, orientation = "MX"}]
 
 [params.floorplan.io_placer]
 mode = "io_cell"

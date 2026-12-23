@@ -159,16 +159,6 @@ def frame(project, view, args):
         shutil.copyfile(CONFIG / name, project / name)
     physical = placement_profile((CONFIG / 'frame.toml').read_text(),
                                  getattr(args, 'placement_density', None))
-    # Small user-only PLL assemblies are IO-limited. Snap vertical margins
-    # to whole 1.8 um rows so iFP can fit the 720 um side of the pad ring.
-    if not lock['reference']:
-        physical = physical.replace('core_margin = [140, 140]', 'core_margin = [140, 140.4]')
-        # Place near the lower left. Keep the clipped MET3 stripe ends
-        # clear of MET4 rail via arrays at x=151 and 356 um.
-        physical += """
-[params.macro]
-placements = [{instance = "u_pll", x = 155.8, y = 154.8, orientation = "MX"}]
-"""
     timing = project / 'timing.toml'
     # A primary root on the REFCLK sink would make ECC trace through
     # the arc-less macro and claim CKOUT1 twice. Only CKOUT1 launches

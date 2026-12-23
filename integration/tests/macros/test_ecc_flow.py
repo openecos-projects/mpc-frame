@@ -81,7 +81,9 @@ class EccProjectTest(unittest.TestCase):
             project = Path(name)
             args = self.frame_inputs(project)
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
-            self.assertNotIn('macro', config['params'])
+            self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
+            self.assertEqual(config['params']['macro']['placements'],
+                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
             self.assertEqual(config['design']['top'], 'FrameTop')
             self.assertEqual(config['flow']['preset'], 'rtl2gds')
             self.assertEqual(config['flow']['skip_steps'], ['timing_optimization'])
@@ -114,6 +116,7 @@ class EccProjectTest(unittest.TestCase):
             args = self.frame_inputs(project)
             args.assembly.write_text(json.dumps({'reference': False, 'macros': []}))
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
+            self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
             self.assertEqual(config['params']['macro']['placements'],
                              [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
             timing = tomllib.loads((project / 'timing.toml').read_text())
