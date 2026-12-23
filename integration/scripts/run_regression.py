@@ -293,10 +293,15 @@ def main() -> int:
         else:
             for target in ("integrate", "manifest-test", "control-test", "io-contention-test", "macro-e2e-test"):
                 runner.make(f"root/{target}", target, runner.log_root / "root" / f"{target}.log")
-            if args.mode == "full":
-                if os.environ.get("REFERENCE_PLL") == "1":
+            if args.mode == "full" and "root/integrate" not in runner.failures:
+                assembly = Path(os.environ.get("FRAME_ASSEMBLY_DIR", root / "build/assembly"))
+                lock = json.loads((assembly / "assembly.lock.json").read_text())
+                if lock["pll_slots"]:
                     runner.make("root/pll-test", "pll-test", runner.log_root / "root/pll-test.log")
-                runner.reference()
+                if lock["reference"]:
+                    runner.reference()
+                else:
+                    print("Reference disabled in assembly, skipping reference firmware tests.")
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

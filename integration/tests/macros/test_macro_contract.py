@@ -232,6 +232,7 @@ endmodule
         test = directory / 'tests/smoke.sv'
         test.write_text(emit(parse_text(test.read_text()), renames))
         meta = read_json(directory / 'artifact.json')
+        meta.pop("clock")
         meta.update(format=2, cell=renames['MacroTop'], renames=renames, rtl_sha256=digest(rtl))
         seal(directory, {k: v for k, v in meta.items() if k not in {'files', 'content_sha256'}})
         verify(directory)

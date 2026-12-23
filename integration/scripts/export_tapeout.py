@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 
 import pll
-from integrate import assembly, generate, libraries
+from integrate import assembly, generate, libraries, pll_slots
 from mpc_macro.macro_contract import MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
 from ics55 import IO_MODEL, STANDARD_LIBRARY, STANDARD_MODELS, io_definitions, model_text
@@ -51,8 +51,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         raise MacroError(f'tapeout output already exists; choose a new TAPEOUT_OUTPUT: {output}')
     resolved = assembly(root, manifest, available)
     config, entries, assembly_libraries = resolved
-    if reference_pll and not config['reference']:
-        raise MacroError('REFERENCE_PLL=1 requires the reference SoC in slot zero')
+    consumers = pll_slots(config, entries, reference_pll)
     used = dict(assembly_libraries)
     standard = STANDARD_LIBRARY
     if standard not in available:
@@ -77,7 +76,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         staging = Path(tmp) / 'export'
         staging.mkdir()
         generated = Path(generated_tmp) / 'assembly'
-        generate(root, manifest, generated, available, resolved=resolved)
+        generate(root, manifest, generated, available, resolved=resolved, reference_pll=reference_pll)
 
         def copy(source: Path, relative: str) -> str:
             target = staging / relative
@@ -89,7 +88,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         common = ['+define+FRAME_CX55', '+incdir+rtl']
         for name in ('FrameClockGate', 'FrameDesignControl', 'DesignIoMux', 'FramePads'):
             common.append(copy(root / f'integration/rtl/{name}.sv', f'rtl/{name}.sv'))
-        if reference_pll:
+        if consumers:
             try:
                 bundle = pll.verify(pll.source())
             except ValueError as error:
@@ -97,7 +96,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             for view in pll.FILES:
                 copy(bundle / view, 'pll/' + view)
             copy(pll.MANIFEST, 'pll/pll.sha256')
-            common.append('+define+FRAME_REFERENCE_PLL')
+            common.append('+define+FRAME_HAS_PLL')
+            if reference_pll:
+                common.append('+define+FRAME_REFERENCE_PLL')
             common.append(copy(root / 'integration/rtl/FramePllControl.sv', 'rtl/FramePllControl.sv'))
         if config['reference']:
             common.append('+define+FRAME_USE_REFERENCE')
@@ -137,7 +138,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         (staging / 'checks').mkdir()
         (staging / 'checks/timescale.svh').write_text('`timescale 1ns/1ps\n')
         sim, synth = ['checks/timescale.svh', *common], ['+define+SYNTHESIS', *common]
-        if reference_pll:
+        if consumers:
             sim.append('pll/verilog/PLL_TOP.behavioral.v')
             # ECC needs the explicit attribute on the vendor's empty module.
             stub = (staging / 'pll/verilog/PLL_TOP.blackbox.v').read_text()
@@ -176,7 +177,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         for entry in entries:
             uid, cell = entry['uid'], entry['cell']
             path = f'macros/{uid}/' + entry['metadata']['views'][entry['view']]
-            lock_slots.append({key: entry[key] for key in ('slot', 'artifact', 'uid', 'cell', 'view')} | {'source': path})
+            lock_slots.append({key: entry[key] for key in ('slot', 'artifact', 'uid', 'cell', 'view', 'clock')} | {'source': path})
             if uid in seen:
                 continue
             seen.add(uid)
@@ -197,7 +198,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
                  'defines': {line.removeprefix('+define+'): None for line in common if line.startswith('+define+')}}
         # Reference contains legacy defparam; collect definitions without the
         # public macro language restrictions.
-        frame_names = {'FrameTop', 'PLL_TOP'} if reference_pll else {'FrameTop'}
+        frame_names = {'FrameTop', 'PLL_TOP'} if consumers else {'FrameTop'}
         def collect_frame_name(node):
             if (isinstance(node, syntax.SyntaxNode) and node.kind in DECLARATIONS
                     and node.parent is not None
@@ -231,7 +232,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         copy(tech / 'cells.blackbox.sv', 'checks/cells.blackbox.sv')
         (staging / 'elaboration.f').write_text('-F synthesis.f\nchecks/cells.blackbox.sv\n')
         copy(tech / 'FrameTop.sdc', 'constraints/FrameTop.sdc')
-        if reference_pll:
+        if consumers:
             sdc = staging / 'constraints/FrameTop.sdc'
             sdc.write_text('set FRAME_CLOCK_PERIOD_NS 20.0\n' + sdc.read_text()
                            + '\n' + (tech / 'ReferencePll.sdc').read_text())
@@ -243,7 +244,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             (staging / 'models/original' / Path(name).name).write_bytes(originals[name])
         # Backend tools may use this after read/link to preserve direct macro instances.
         preserved = [f'u_macro_{e["slot"]}' for e in entries if e['view'] == 'netlist']
-        if reference_pll:
+        if consumers:
             preserved.append('u_pll')
         (staging / 'constraints/preserve_macros.tcl').write_text(
             '# Source after read/link, before compile; fail if any macro boundary disappeared.\n'
@@ -269,7 +270,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             **({'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
-                        'slot0_hz': 100000000, 'instance': 'u_pll'}} if reference_pll else {}),
+                        'slot0_hz': (100000000 if reference_pll else 50000000) if config['reference'] else None,
+                        'output_hz': 100000000, 'slots': consumers, 'instance': 'u_pll'}} if consumers else {}),
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
             'files': {p.relative_to(staging).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                       for p in sorted(staging.rglob('*')) if p.is_file()},

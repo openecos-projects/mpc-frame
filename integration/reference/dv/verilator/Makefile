@@ -69,11 +69,11 @@ SOC_PKG_INPUTS := $(SOC_ROOT)/config/memory.yml $(SOC_ROOT)/scripts/gen_soc_pkg.
 # Exercise the UART FIFO and line status logic, including the physical TX bit.
 VERILATOR_FLAGS += -UVERILATOR -DFRAME_USE_REFERENCE -DFRAME_SIM_MODELS
 
-ifeq ($(REFERENCE_PLL),1)
+ifneq ($(shell grep -l FRAME_HAS_PLL "$(ASSEMBLY_FILELIST)" 2>/dev/null),)
 ICS55_PLL_ROOT ?= $(FRAME_ROOT)/.local/ics55_ecos_pll
 export ICS55_PLL_ROOT
-PLL_SOURCES := $(CURDIR)/pll.vlt $(FRAME_ROOT)/integration/rtl/FramePllControl.sv $(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v
-VERILATOR_FLAGS += -DFRAME_REFERENCE_PLL --sched-zero-delay
+PLL_SOURCES := $(CURDIR)/pll.vlt
+VERILATOR_FLAGS += --sched-zero-delay
 RTL_SOURCES += $(PLL_SOURCES)
 check-tools: check-pll
 .PHONY: check-pll
@@ -125,7 +125,7 @@ $(SOC_PKG): $(SOC_PKG_INPUTS) FORCE
 FORCE:
 
 $(BUILD_CONFIG): FORCE | $(BUILD_DIR)
-	@$(PYTHON) -c 'import json,sys; lock = json.load(open(sys.argv[1])); sys.exit(0 if lock["reference"] is True else "reference simulation requires slot 0 (reference=true)")' "$(FRAME_ASSEMBLY_DIR)/assembly.lock.json"
+	@$(PYTHON) -c 'import json,sys; lock = json.load(open(sys.argv[1])); sys.exit(0 if lock["reference"] is True and (0 in lock.get("pll_slots", [])) == bool(int("$(REFERENCE_PLL)")) else "reference simulation requires slot 0 (reference=true) and a matching REFERENCE_PLL assembly")' "$(FRAME_ASSEMBLY_DIR)/assembly.lock.json"
 	@mkdir -p $(OBJ_DIR)
 	@set -e; { \
 		printf '%s\n' 'VERILATOR=$(VERILATOR)'; \

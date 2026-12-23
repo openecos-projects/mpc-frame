@@ -12,7 +12,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
+import pll
+from mpc_macro.macro_contract import (clock_config, ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
 from mpc_macro.svtools import check_test_dut, declarations, emit, interface, netlist_text, parse_text
@@ -79,7 +80,7 @@ def validate(directory: Path, available: dict) -> tuple[dict, dict]:
 
 def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) -> dict:
     """Accept signal netlists directly; an RTL export supplies optional tests/fallback."""
-    allowed = {"slot", "uid", "describe", "cell", "netlist", "dependencies", "rtl_export", "view"}
+    allowed = {"clock", "slot", "uid", "describe", "cell", "netlist", "dependencies", "rtl_export", "view"}
     fields(entry, allowed, {"slot"}, "assembly macro")
     if "netlist" not in entry and "rtl_export" not in entry:
         raise MacroError("assembly macro requires netlist or rtl_export")
@@ -97,6 +98,8 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
             metadata = unpack(child(source_root, entry["rtl_export"]), export)
             if metadata["kind"] != "rtl-export":
                 raise MacroError("rtl_export must reference a User Kit RTL export")
+            if "clock" in entry and clock_config(entry) != clock_config(metadata):
+                raise MacroError("assembly clock does not match the RTL export")
             for key in ("uid", "cell"):
                 if key in entry and entry[key] != metadata[key]:
                     raise MacroError(f"assembly {key} does not match the RTL export")
@@ -109,7 +112,7 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
             shutil.copytree(export / "tests", staging / "tests")
     else:
         fields(entry, allowed, {"slot", "uid", "cell", "netlist"}, "assembly macro")
-        metadata = {"uid": entry["uid"], "cell": entry["cell"],
+        metadata = {"clock": clock_config(entry), "uid": entry["uid"], "cell": entry["cell"],
                     "interface": INTERFACE, "views": {}, "rtl_sha256": None, "tests": []}
     if (not isinstance(metadata["uid"], str) or not UID.fullmatch(metadata["uid"])
             or not isinstance(metadata["cell"], str) or not IDENTIFIER.fullmatch(metadata["cell"])):
@@ -127,6 +130,7 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
         views["netlist"] = "netlist/design.v"
     meta = seal(staging, {
         **{key: metadata[key] for key in ("uid", "cell", "interface", "rtl_sha256", "tests")},
+        "clock": clock_config(metadata),
         "describe": entry.get("describe", metadata.get("describe", "")),
         "format": ARTIFACT_FORMAT, "kind": "netlist-import" if "netlist" in views else "rtl-export",
         "views": views,
@@ -212,7 +216,7 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
         revisions[meta["uid"]] = revision
         occupied.add(slot)
         used.update(deps)
-        entries.append({**entry, "cell": meta["cell"], "uid": meta["uid"], "metadata": meta,
+        entries.append({**entry, "clock": clock_config(meta), "cell": meta["cell"], "uid": meta["uid"], "metadata": meta,
                         "directory": directory})
     # External libraries share one namespace; duplicate definitions are never silently overridden.
     names = set()
@@ -225,7 +229,7 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
     return config, sorted(entries, key=lambda entry: entry["slot"]), used
 
 
-FRAME_NAMES = {"FrameTop", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
+FRAME_NAMES = {"FrameTop", "FramePllControl", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
                "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"}
 
 
@@ -264,7 +268,13 @@ def check_assembly_names(entries: list[dict], external_names: set[str], library_
             interface(text, entry['cell'], library_models)
 
 
-def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None) -> tuple:
+def pll_slots(config, entries, reference_pll):
+    if reference_pll and not config["reference"]:
+        raise MacroError("REFERENCE_PLL=1 requires the reference SoC in slot zero")
+    return ([0] if reference_pll else []) + [e["slot"] for e in entries if e["clock"]["source"] == "pll"]
+
+
+def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None, reference_pll=False) -> tuple:
     if output.is_symlink():
         raise MacroError("assembly output must not be a symlink")
     output = output.resolve()
@@ -281,6 +291,7 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         raise MacroError('assembly output contains files not owned by assembly generation')
     resolved = resolved if resolved is not None else assembly(root, manifest, available)
     config, entries, used = resolved
+    consumers = pll_slots(config, entries, reference_pll)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".assembly-", dir=output.parent) as temp:
         staging = Path(temp)
@@ -291,6 +302,9 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         lines = ["// Generated private assembly; macro instances are direct children of FrameTop.",
                  f"localparam logic [DESIGN_COUNT-1:0] DESIGN_PRESENT = 128'h{mask:032x};",
                  "assign design_present = DESIGN_PRESENT;"]
+        if consumers:
+            pll_mask = sum(1 << slot for slot in consumers)
+            lines.append(f"localparam logic [DESIGN_COUNT-1:0] PLL_SLOTS = 128'h{pll_mask:032x};")
         if config["reference"]:
             lines += ["ReferenceDesign0 u_reference (.clock(design_clock[0]), .reset(design_reset[0]),",
                       "  .io_in(payload_in), .io_out(designs_io_out[0]), .io_oe(designs_io_oe[0]));"]
@@ -311,7 +325,18 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
             "integration/rtl/FrameClockGate.sv", "integration/rtl/FrameDesignControl.sv", "integration/rtl/DesignIoMux.sv")]
         if config["reference"]:
             common.append(relative(root / "integration/rtl/ReferenceDesign0.sv"))
+        if consumers:
+            try:
+                bundle = pll.verify(pll.source())
+            except ValueError as error:
+                raise MacroError(str(error)) from error
+            common += ["+define+FRAME_HAS_PLL", relative(root / "integration/rtl/FramePllControl.sv")]
         sim, synth = list(common), list(common)
+        if consumers:
+            sim.append(relative(bundle / "verilog/PLL_TOP.behavioral.v"))
+            stub = (bundle / "verilog/PLL_TOP.blackbox.v").read_text()
+            (staging / "PLL_TOP.sv").write_text("(* blackbox *) " + stub)
+            synth += ["+define+SYNTHESIS", "PLL_TOP.sv"]
         for index, (_, text) in enumerate(sorted(used.values())):
             name = f"library-{index}.sv"
             (staging / name).write_text(text)
@@ -339,7 +364,7 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         for name, sources in (("simulation.f", sim), ("synthesis.f", synth)):
             (staging / name).write_text("\n".join(sources + [relative(root / "integration/rtl/FrameTop.sv")]) + "\n")
         write_json(staging / "assembly.lock.json", {
-            "format": 1, "reference": config["reference"],
+            "format": 1, "reference": config["reference"], "pll_slots": consumers,
             "libraries": {name: sha for name, (sha, _) in used.items()},
             "slots": [{k: v for k, v in entry.items() if k not in {"directory", "metadata"}} | {
                 "views": {view: str((entry["directory"] / path).relative_to(root))
@@ -405,10 +430,13 @@ def verify_assembly_tests(root: Path, manifest: Path, available: dict, verilator
     print(f"Assembly validation: {tested} tested artifacts; {len(identifiers) - tested} structural checks only")
 
 
-def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int) -> None:
-    resolved = generate(root, manifest, output, available)
+def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int,
+              *, reference_pll=False) -> None:
+    resolved = generate(root, manifest, output, available, reference_pll=reference_pll)
     run([verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
          '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME',
+         *(['--sched-zero-delay', '-Wno-PROCASSINIT', str(root / 'integration/reference/dv/verilator/pll.vlt')]
+           if pll_slots(*resolved[:2], reference_pll) else []),
          '--top-module', 'FrameTop', '-F', str(output.resolve() / 'simulation.f')],
         root, output / 'lint.log', timeout)
     verify_assembly_tests(root, manifest, available, verilator, timeout, resolved=resolved)
@@ -421,9 +449,11 @@ def main() -> int:
     parser.add_argument("--libraries", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
     gen = sub.add_parser("generate")
+    gen.add_argument("--reference-pll", action="store_true")
     gen.add_argument("--assembly", type=Path)
     gen.add_argument("--output", type=Path)
     combined = sub.add_parser("integrate")
+    combined.add_argument("--reference-pll", action="store_true")
     combined.add_argument("--assembly", type=Path)
     combined.add_argument("--output", type=Path)
     combined.add_argument("--verilator", default="verilator")
@@ -442,13 +472,14 @@ def main() -> int:
         available = libraries(root, args.libraries or root / "integration/libraries.json")
         if args.command == "generate":
             generate(root, args.assembly or root / "integration/assembly.json",
-                     args.output or root / "build/assembly", available)
+                     args.output or root / "build/assembly", available, reference_pll=args.reference_pll)
         else:
             if args.timeout <= 0:
                 raise MacroError("timeout must be positive")
             if args.command == "integrate":
                 integrate(root, args.assembly or root / "integration/assembly.json",
-                          args.output or root / "build/assembly", available, args.verilator, args.timeout)
+                          args.output or root / "build/assembly", available, args.verilator, args.timeout,
+                          reference_pll=args.reference_pll)
             elif args.command == "test":
                 verify_tests(root, args.artifact, available, args.verilator, args.timeout)
             else:

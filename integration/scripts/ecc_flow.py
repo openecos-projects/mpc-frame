@@ -140,10 +140,10 @@ def placement_profile(physical, enabled, density=None):
 
 def frame(project, view, args):
     from export_tapeout import export, libraries
-    enabled = getattr(args, 'reference_pll', False)
     src = export(ROOT, args.assembly, project / 'handoff', libraries(ROOT, args.libraries),
-                 reference_pll=enabled)
+                 reference_pll=getattr(args, 'reference_pll', False))
     lock = json.loads((src / 'tapeout.lock.json').read_text())
+    enabled = 'pll' in lock
     if any(slot['view'] == 'netlist' for slot in lock['slots']):
         raise ValueError('Hard macros require LEF, Liberty and GDS views. Signal-only handoff cannot implement them.')
     # The ECC front end defines SYNTHESIS. Only port declarations are needed
@@ -162,6 +162,10 @@ def frame(project, view, args):
         shutil.copyfile(CONFIG / name, project / name)
     physical = placement_profile((CONFIG / 'frame.toml').read_text(), enabled,
                                  getattr(args, 'placement_density', None))
+    # Small user-only PLL assemblies are IO-limited. Snap vertical margins
+    # to whole 1.8 um rows so iFP can fit the 720 um side of the pad ring.
+    if enabled and not lock['reference']:
+        physical = physical.replace('core_margin = [140, 140]', 'core_margin = [140, 140.4]')
     if enabled:
         timing = project / 'timing.toml'
         # A primary root on the REFCLK sink would make ECC trace through
@@ -429,7 +433,8 @@ def main():
     inputs = pdk_inputs(root)
     view = initialise(project, ecc, root, inputs)
     config = frame(project, view, args)
-    views = project / 'handoff/pll' if args.reference_pll else None
+    lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
+    views = project / 'handoff/pll' if 'pll' in lock else None
     if views:
         pll.verify(views)
         metadata = json.loads((project / 'inputs.json').read_text())

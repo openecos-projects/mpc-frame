@@ -63,8 +63,10 @@ module FrameTop (
 
   // Select the clock source at build time. No live clock mux or dependence
   // on the CPU, the APB reset controller or the gated slot clock for startup.
-  wire reference_source, reference_gate;
-`ifdef FRAME_REFERENCE_PLL
+  wire [DESIGN_COUNT-1:0] clock_source, clock_enable;
+`ifdef FRAME_HAS_PLL
+  wire pll_source, pll_gate;
+  wire pll_selected = |(design_selected & PLL_SLOTS);
   wire refclk, pll_enable, pll_reset;
 `ifndef SYNTHESIS
   wire pll_vdd, pll_vss;
@@ -75,7 +77,7 @@ module FrameTop (
   PLL_TOP u_pll (
     .REFCLK(refclk), .EN(pll_enable), .BP(1'b0),
     .N(8'd32), .SELECT(1'b0), .OD(2'b11),
-    .CKOUT1(reference_source), .CKOUT2(), .CKTST(),
+    .CKOUT1(pll_source), .CKOUT2(), .CKTST(),
 `ifdef SYNTHESIS
     // Power terminals are connected by the physical global_connect rules.
     .AVDD(), .AVSS(), .DVDD(), .DVSS(), .DVDD_DRV(), .DVSS_DRV()
@@ -85,15 +87,32 @@ module FrameTop (
 `endif
   );
   FramePllControl u_pll_control (
-    .board_clock(frame_clock), .request(design_selected[0]),
-    .pll_clock(reference_source), .reference_clock(refclk),
-    .pll_enable(pll_enable), .gate_enable(reference_gate), .slot_reset(pll_reset)
+    .board_clock(frame_clock), .request(pll_selected),
+    .pll_clock(pll_source), .reference_clock(refclk),
+    .pll_enable(pll_enable), .gate_enable(pll_gate), .slot_reset(pll_reset)
   );
-  assign design_reset = {board_reset[DESIGN_COUNT-1:1], pll_reset};
-  assign selection_valid = board_valid && (!design_selected[0] || !pll_reset);
+  assign selection_valid = board_valid && (!pll_selected || !pll_reset);
+  // The synchronized selector is frozen outside external reset. A shared
+  // controller must leave every other PLL consumer in reset and gated.
+  for (genvar i = 0; i < DESIGN_COUNT; i++) begin : g_clock_source
+    if (PLL_SLOTS[i]) begin : g_pll
+      assign clock_source[i] = pll_source;
+      if ((PLL_SLOTS & (PLL_SLOTS - 1'b1)) == '0) begin : g_single
+        assign clock_enable[i] = pll_gate;
+        assign design_reset[i] = pll_reset;
+      end else begin : g_shared
+        assign clock_enable[i] = pll_gate && design_selected[i];
+        assign design_reset[i] = pll_reset || design_id != DESIGN_ID_WIDTH'(i);
+      end
+    end else begin : g_board
+      assign clock_source[i] = frame_clock;
+      assign clock_enable[i] = design_clock_enable[i];
+      assign design_reset[i] = board_reset[i];
+    end
+  end
 `else
-  assign reference_source = frame_clock;
-  assign reference_gate = design_clock_enable[0];
+  assign clock_source = {DESIGN_COUNT{frame_clock}};
+  assign clock_enable = design_clock_enable;
   assign design_reset = board_reset;
   assign selection_valid = board_valid;
 `endif
@@ -103,8 +122,8 @@ module FrameTop (
     for (clock_index = 0; clock_index < DESIGN_COUNT; clock_index++) begin : g_design_clock
       if (DESIGN_PRESENT[clock_index]) begin : g_present
         FrameClockGate u_clock_gate (
-          .clock(clock_index == 0 ? reference_source : frame_clock),
-          .enable(clock_index == 0 ? reference_gate : design_clock_enable[clock_index]),
+          .clock(clock_source[clock_index]),
+          .enable(clock_enable[clock_index]),
           .gated_clock(design_clock[clock_index])
         );
       end else begin : g_empty

@@ -113,10 +113,10 @@ module uart(input''')
                for entry in incoming]
     write_json(manifest, {'reference': False, 'macros': minimal})
     plan_bytes = manifest.read_bytes()
-    make_args = [f'PYTHON={sys.executable}', f'VERILATOR={args.verilator}',
+    make_args = ['REFERENCE_PLL=0', f'PYTHON={sys.executable}', f'VERILATOR={args.verilator}',
                  f'INTEGRATION_TOOL={ROOT / "integration/scripts/integrate.py"}',
                  f'ASSEMBLY={manifest}']
-    run(['make', 'integrate', *make_args], private, work / 'integration.log', 300)
+    run(['make', 'integrate', *make_args, f'ASSEMBLY_OUTPUT={private / "build/assembly"}'], private, work / 'integration.log', 300)
     assert manifest.read_bytes() == plan_bytes
     identifiers = [entry['artifact'] for entry in read_json(private / 'build/assembly/assembly.lock.json')['slots']]
     log = work / 'expected-contention.log'

@@ -27,16 +27,16 @@ setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
 integrate:
-	$(INTEGRATE) integrate --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT) --verilator "$(VERILATOR)"
+	$(INTEGRATE) integrate $(PLL_OPTION) --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT) --verilator "$(VERILATOR)"
 macro-test:
 	@test -n "$(ARTIFACT)" || (echo 'ARTIFACT is required'; exit 2)
 	$(INTEGRATE) test "$(ARTIFACT)" --verilator "$(VERILATOR)"
 assemble:
-	$(INTEGRATE) generate --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT)
+	$(INTEGRATE) generate $(PLL_OPTION) --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT)
 assembly-test:
 	$(INTEGRATE) test-assembly --assembly $(ASSEMBLY) --verilator "$(VERILATOR)"
 lint: assemble
-	$(VERILATOR) --lint-only --timing --timescale 1ns/1ps --Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-DECLFILENAME --top-module FrameTop -F $(ASSEMBLY_OUTPUT)/simulation.f
+	$(VERILATOR) --lint-only --timing --timescale 1ns/1ps --Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-DECLFILENAME $(if $(shell grep -l FRAME_HAS_PLL $(ASSEMBLY_OUTPUT)/simulation.f),--sched-zero-delay $(VERILATOR_PROCASSINIT_FLAG) $(REFERENCE_SIM_DIR)/pll.vlt) --top-module FrameTop -F $(ASSEMBLY_OUTPUT)/simulation.f
 manifest-test:
 	$(PYTHON) -m unittest discover -s integration/tests/macros -p 'test_*.py'
 macro-e2e-test:
@@ -110,12 +110,14 @@ ecc-status ecc-resume ecc-signoff:
 mux-ppa:
 	$(PYTHON) integration/scripts/mux_ppa.py --label "$(MUX_LABEL)"
 
-.PHONY: pll-setup pll-verify pll-test
+.PHONY: pll-setup pll-verify pll-test user-pll-test
 pll-setup:
 	$(PYTHON) integration/scripts/pll.py --install
 pll-verify:
 	$(PYTHON) integration/scripts/pll.py
-pll-test: pll-verify
+user-pll-test: pll-verify
+	$(PYTHON) integration/scripts/test_user_pll.py --verilator "$(VERILATOR)"
+pll-test: pll-verify user-pll-test
 	@mkdir -p build/pll
 	$(IVERILOG) -g2012 -s FramePllTb -o build/pll/control.vvp \
 		integration/tests/pll/FramePllTb.sv integration/rtl/FramePllControl.sv \

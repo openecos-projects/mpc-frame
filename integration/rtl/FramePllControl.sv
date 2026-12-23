@@ -1,4 +1,4 @@
-// Fixed 50 MHz board clock. Only slot zero may request the 100 MHz source.
+// Fixed 50 MHz board clock. Selected slots share a single 100 MHz source.
 // PLL_TOP has no lock pin. Qualify startup time and monitor output activity.
 module FramePllControl (
   input  wire  board_clock,
