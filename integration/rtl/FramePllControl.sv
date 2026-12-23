@@ -1,4 +1,4 @@
-// Fixed 50 MHz board clock. Selected slots share a single 100 MHz source.
+// Fixed 50 MHz board clock. All slots share one programmable PLL.
 // PLL_TOP has no lock pin. Qualify startup time and monitor output activity.
 module FramePllControl (
   input  wire  board_clock,
@@ -34,24 +34,25 @@ module FramePllControl (
     if (!qualified) start_sync <= '0;
     else start_sync <= {start_sync[0], 1'b1};
 
-  // Cross one level (100 MHz / 16) back to the always-running domain.
-  // Clear on a live edge so the synchronizer drives data, not async reset.
-  logic [3:0] heartbeat;
-  always_ff @(posedge pll_clock)
-    if (!start_sync[1]) heartbeat <= '0;
-    else heartbeat <= heartbeat + 1'b1;
+  // Hold each challenge until its echo arrives. Sampling a free-running
+  // counter can alias at high integer multiples of the board clock.
+  logic challenge;
+  (* ASYNC_REG = "TRUE" *) logic [1:0] echo_sync, feedback;
+  always_ff @(posedge pll_clock or negedge qualified)
+    if (!qualified) echo_sync <= '0;
+    else if (start_sync[1]) echo_sync <= {echo_sync[0], challenge};
 
-  (* ASYNC_REG = "TRUE" *) logic [1:0] feedback;
-  logic previous, active, failed;
+  logic active, failed;
   logic [4:0] quiet;
   always_ff @(posedge board_clock) begin
-    feedback <= {feedback[0], heartbeat[3]};
-    previous <= feedback[1];
+    feedback <= {feedback[0], echo_sync[1]};
     if (!qualified) begin
+      challenge <= 1'b1;
       active <= 1'b0;
       failed <= 1'b0;
       quiet <= '0;
-    end else if (feedback[1] != previous) begin
+    end else if (feedback[1] == challenge) begin
+      challenge <= ~challenge;
       active <= 1'b1;
       quiet <= '0;
     end else if (&quiet) begin

@@ -9,6 +9,7 @@ module FramePllPadsTb;
   assign user_io[16:15] = user_drive ? 2'b01 : 2'bzz;
   assign user_io[7] = ref_drive ? 1'b1 : 1'bz;
   assign user_io[12] = ref_drive ? 1'b0 : 1'bz;
+  assign user_io[72:60] = reset ? (id == 0 ? 13'h1103 : 13'd0) : 13'bz;
   FrameTop dut(.*);
   always #10 clock = !clock;
 
@@ -35,7 +36,7 @@ module FramePllPadsTb;
     reset = 1;
     #2 id = slot;
     repeat (20) @(negedge clock);
-    if (user_io[72:7] !== {66{1'bz}}) $fatal(1, "reset isolation");
+    if (dut.payload_oe !== 0 || user_io[59:7] !== {53{1'bz}}) $fatal(1, "reset isolation");
     user_edges = 0;
     ref_edges = 0;
     user_drive = slot == 7;

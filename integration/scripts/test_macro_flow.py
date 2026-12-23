@@ -36,9 +36,10 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
   logic [6:0] selected=0;
   assign pins[6:0] = selected;
   assign pins[22:15] = 8'h3c;
+  assign pins[72:60] = reset ? 13'd0 : 13'bz;
   FrameTop dut(.clock(clock), .reset(reset), .user_io(pins));
   initial clock=0;
-  always #5 clock=~clock;
+  always #10 clock=~clock;
   task automatic select_slot(input logic [6:0] value);
     @(negedge clock); reset=1; selected=value;
     repeat(20) @(negedge clock);
@@ -53,7 +54,8 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
 endmodule
 ''')
     build = generated / 'obj'
-    run([verilator, '--binary', *verilator_flags(), '--top-module', 'AssemblyTb',
+    run([verilator, '--binary', *verilator_flags(), '--sched-zero-delay', '-Wno-PROCASSINIT',
+         str(ROOT / 'integration/reference/dv/verilator/pll.vlt'), '--top-module', 'AssemblyTb',
          '--Mdir', str(build), '-F', str(generated / 'simulation.f'), str(tb)],
         work, generated / 'compile.log', 240)
     run([str(build / 'VAssemblyTb')], work, generated / 'run.log', 60)

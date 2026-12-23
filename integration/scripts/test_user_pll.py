@@ -12,11 +12,11 @@ from mpc_macro.simulation import run
 import pll
 
 
-def user_export(directory, log, top, source, uid, verilator):
+def user_export(directory, log, top, uid, verilator):
     user = directory / top
     user.mkdir()
     write_json(user / 'macro.json', {
-        'uid': uid, 'top': top, 'clock': {'source': source}, 'rtl': {'sources': ['pulse.sv']},
+        'uid': uid, 'top': top, 'rtl': {'sources': ['pulse.sv']},
         'tests': [{'name': 'pulse', 'top': 'PulseTb', 'sources': ['tb.sv']}],
     })
     (user / 'pulse.sv').write_text(f"""module {top} (
@@ -25,8 +25,8 @@ def user_export(directory, log, top, source, uid, verilator):
   always_ff @(posedge clock or posedge reset)
     if (reset) pulse <= 0;
     else pulse <= ~pulse;
-  assign io_out = {{64'b0, io_in[2], pulse}};
-  assign io_oe = reset ? '0 : 66'b11;
+  assign io_out = {{{{13{{pulse}}}}, 51'b0, io_in[2], pulse}};
+  assign io_oe = reset ? '0 : {{13'h1fff, 51'b0, 2'b11}};
 endmodule
 """)
     (user / 'tb.sv').write_text(f"""module PulseTb;
@@ -36,13 +36,13 @@ endmodule
   wire [65:0] io_out, io_oe;
   {top} dut(.*);
   initial clock = 0;
-  always #(500 / `MPC_CLOCK_MHZ) clock = ~clock;
+  always #10 clock = ~clock;
   initial begin
     @(negedge clock);
-    if ($time != {10 if source == 'pll' else 20} || io_oe !== 0) $fatal(1, "clock/reset");
+    if ($time != 20 || io_oe !== 0) $fatal(1, "clock/reset");
     reset = 0;
     @(negedge clock);
-    if (io_out !== 3 || io_oe !== 3) $fatal(1, "pulse");
+    if (io_out !== {{13'h1fff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
     $finish;
   end
 endmodule
@@ -53,16 +53,20 @@ endmodule
     return str(archive.relative_to(directory))
 
 
-def simulate_pads(handoff, log, label, *, board=False, peer=False, reference=False, ref_pll=False):
+def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=False, ref_pll=False, outputs=False):
     root = pll.ROOT
-    params = dict(HAS_BOARD=board, HAS_PEER=peer, HAS_REFERENCE=reference, REF_PLL=ref_pll)
+    params = dict(HAS_SLOT7=slot7, HAS_SLOT127=slot127, HAS_REFERENCE=reference, REF_PLL=ref_pll,
+                  DRIVE_HIGH_PINS=outputs)
     binary = log / f'{label}.vvp'
     run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
          *(f'-PUserPllTb.{k}={int(v)}' for k, v in params.items()), '-o', str(binary),
          '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
         handoff, log / f'{label}-compile.log', 180)
-    run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 90)
+    run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 240)
     output = (log / f'{label}.log').read_text()
+    assert 'BUS CONFLICT' not in output, output
+    if not slot7 and not reference:
+        assert 'STRAP DECODE PASS' in output and 'MULTIPLIER SWEEP PASS' in output
     assert 'USER PLL PASS' in output
     assert 'WARNING: checks/apb4_rcu.sv' not in output, output
 
@@ -77,33 +81,33 @@ def main():
     available = libraries(root, root / 'integration/libraries.json')
     with tempfile.TemporaryDirectory(dir=log) as tmp:
         directory = Path(tmp)
-        fast = user_export(directory, log, 'UserPll', 'pll', 'c' * 32, args.verilator)
-        direct = user_export(directory, log, 'UserBoard', 'board', 'd' * 32, args.verilator)
+        pulse = user_export(directory, log, 'UserPulse', 'c' * 32, args.verilator)
+        other = user_export(directory, log, 'UserPeer', 'd' * 32, args.verilator)
         recipes = [
             ('single', False, False, False, False),
             ('users', False, False, True, True),
             ('mixed', True, False, True, False),
             ('shared', True, True, True, False),
         ]
-        for label, reference, ref_pll, board, peer in recipes:
-            slots = [{'slot': 42, 'rtl_export': fast}]
-            if board:
-                slots.append({'slot': 7, 'rtl_export': direct})
-            if peer:
-                slots.append({'slot': 127, 'rtl_export': fast})
+        for label, reference, ref_pll, slot7, slot127 in recipes:
+            slots = [{'slot': 42, 'rtl_export': pulse}]
+            if slot7:
+                slots.append({'slot': 7, 'rtl_export': other})
+            if slot127:
+                slots.append({'slot': 127, 'rtl_export': pulse})
             plan = directory / 'assembly.json'
             write_json(plan, {'reference': reference, 'macros': slots})
             handoff = export(root, plan, directory / label, available, reference_pll=ref_pll)
             lock = read_json(handoff / 'tapeout.lock.json')
-            assert lock['pll']['slots'] == ([0] if ref_pll else []) + [42] + ([127] if peer else [])
-            assert lock['pll']['slot0_hz'] == ((100000000 if ref_pll else 50000000) if reference else None)
-            assert all(e['clock']['frequency_mhz'] == (50 if e['slot'] == 7 else 100) for e in lock['slots'])
+            assert lock['pll']['reset_pins']['pll_en'] == 72
+            assert lock['reference_hz'] == ((100000000 if ref_pll else 50000000) if reference else None)
+            assert all('clock' not in e for e in lock['slots'])
             if reference:
-                expected = f"SOC_CLOCK_HZ = {lock['pll']['slot0_hz']};"
+                expected = f"SOC_CLOCK_HZ = {lock['reference_hz']};"
                 assert expected in (handoff / 'reference/generated/soc_pkg.sv').read_text()
             assert (handoff / 'simulation.f').read_text().count('PLL_TOP.behavioral.v') == 1
             assert (handoff / 'synthesis.f').read_text().count('checks/PLL_TOP.sv') == 1
-            simulate_pads(handoff, log, label, board=board, peer=peer, reference=reference, ref_pll=ref_pll)
+            simulate_pads(handoff, log, label, slot7=slot7, slot127=slot127, reference=reference, ref_pll=ref_pll, outputs=True)
     print('USER PLL PASS: standalone, repeated user, mixed and shared reference clocks')
 
 

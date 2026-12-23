@@ -2,7 +2,7 @@ module FrameIoContentionTb;
 
   localparam int IO_WIDTH = 73;
   localparam int DESIGN_ID_WIDTH = 7;
-  localparam time HALF_PERIOD = 5ns;
+  localparam time HALF_PERIOD = 10ns;
 
   logic clock = 1'b0;
   logic reset = 1'b1;
@@ -30,10 +30,12 @@ module FrameIoContentionTb;
   end
 
   initial begin
+    test_io_oe[72:60] = '1;
     test_io_oe[DESIGN_ID_WIDTH-1:0] = '1;
     test_io_out[DESIGN_ID_WIDTH-1:0] = 7'd2;
     repeat (20) @(posedge clock);
     @(negedge clock);
+    test_io_oe[72:60] = '0;
     reset = 1'b0;
     repeat (4) @(posedge clock);
     #1ns;

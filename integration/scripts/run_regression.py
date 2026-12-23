@@ -296,8 +296,7 @@ def main() -> int:
             if args.mode == "full" and "root/integrate" not in runner.failures:
                 assembly = Path(os.environ.get("FRAME_ASSEMBLY_DIR", root / "build/assembly"))
                 lock = json.loads((assembly / "assembly.lock.json").read_text())
-                if lock["pll_slots"]:
-                    runner.make("root/pll-test", "pll-test", runner.log_root / "root/pll-test.log")
+                runner.make("root/pll-test", "pll-test", runner.log_root / "root/pll-test.log")
                 if lock["reference"]:
                     runner.reference()
                 else:

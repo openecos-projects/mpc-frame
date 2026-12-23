@@ -128,7 +128,15 @@ void drive_inputs(VFrameTop* top, int uart_rx, std::uint64_t gpio_in,
     set_frame_bit(top, bit, false);
   }
   set_frame_bit(top, 7, uart_rx != 0);
+  // Reset-time strap drivers take precedence over the GPIO stimulus.
+  constexpr unsigned straps = SLOT_MHZ == 100 ? 0x1103 : 0;
+  if (top->reset) {
+    for (unsigned i = 0; i < 13; ++i) {
+      set_frame_bit(top, 60 + i, (straps >> i) & 1U);
+    }
+  }
   for (std::uint32_t gpio_bit = 0; gpio_bit < 54; ++gpio_bit) {
+    if (top->reset && gpio_bit >= 41) continue;
     if (((gpio_drive >> gpio_bit) & 1ULL) != 0) {
       set_frame_bit(top, 19 + gpio_bit, ((gpio_in >> gpio_bit) & 1ULL) != 0);
     }

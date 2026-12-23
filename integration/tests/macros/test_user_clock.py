@@ -1,12 +1,14 @@
-"""Clock selection must survive both user export and private netlist staging."""
+"""Clock selection belongs to the SoC, independent of the slot and export."""
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from fixtures import fixture
 from mpc_macro.macro import export_rtl, prepare
-from mpc_macro.macro_contract import MacroError, read_json, write_json
+from mpc_macro.macro_contract import MacroError, write_json
 import integrate
+import pll
 
 
 class UserClockTest(unittest.TestCase):
@@ -24,14 +26,14 @@ class UserClockTest(unittest.TestCase):
     def test_repeated_user_export_and_clock_conflict(self):
         user = self.root / 'user'
         fixture(user, 'c' * 32, 23)
-        manifest = user / 'macro.json'
-        write_json(manifest, {**read_json(manifest), 'clock': {'source': 'pll'}})
         path = export_rtl(user, *prepare(user)).relative_to(self.root).as_posix()
         one = {'slot': 42, 'rtl_export': path}
         config, entries = self.resolve(dict(one, slot=127), one)
-        self.assertEqual(integrate.pll_slots(config, entries, False), [42, 127])
-        self.assertEqual(integrate.pll_slots(config, entries, True), [0, 42, 127])
-        with self.assertRaisesRegex(MacroError, 'clock does not match'):
+        self.assertEqual([entry['slot'] for entry in entries], [42, 127])
+        self.assertEqual(entries[0]['artifact'], entries[1]['artifact'])
+        self.assertNotIn('clock', entries[0])
+        self.assertEqual(integrate.reference_hz(config, True), 100000000)
+        with self.assertRaisesRegex(MacroError, 'clock'):
             self.resolve(dict(one, clock={'source': 'board'}))
 
     def test_user_only_signal_netlist(self):
@@ -43,10 +45,19 @@ endmodule
 """)
         item = {'slot': 7, 'uid': 'a' * 32, 'cell': 'Chip', 'netlist': 'design.v'}
         config, direct = self.resolve(item, reference=False)
-        self.assertEqual(direct[0]['clock'], {'source': 'board', 'frequency_mhz': 50})
-        self.assertEqual(integrate.pll_slots(config, direct, False), [])
-        config, fast = self.resolve(dict(item, clock={'source': 'pll'}), reference=False)
-        self.assertNotEqual(direct[0]['artifact'], fast[0]['artifact'])
-        self.assertEqual(integrate.pll_slots(config, fast, False), [7])
+        self.assertNotIn('clock', direct[0])
+        self.assertIsNone(integrate.reference_hz(config, False))
+        with self.assertRaisesRegex(MacroError, 'clock'):
+            self.resolve(dict(item, clock={'source': 'pll'}), reference=False)
         with self.assertRaisesRegex(MacroError, 'REFERENCE_PLL'):
-            integrate.pll_slots(config, fast, True)
+            integrate.reference_hz(config, True)
+
+    def test_timing_targets(self):
+        for spec, hz in [('bp', 25000000), ('32,0,3', 100000000), ('20,0,3', 62500000),
+                         ('17,1,2', 212500000), ('24,1,0', 1200000000)]:
+            with self.subTest(spec=spec), patch.dict('os.environ', PLL_TIMING=spec):
+                self.assertEqual(pll.timing_profile()['hz'], hz)
+        for spec in ('', '16,1,0', '19,0,0', '49,0,0', '25,1,0', '32,0,4', '32,2,0', '32.0,0,0'):
+            with self.subTest(spec=spec), patch.dict('os.environ', PLL_TIMING=spec):
+                with self.assertRaisesRegex(ValueError, 'PLL_TIMING'):
+                    pll.timing_profile()

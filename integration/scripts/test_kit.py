@@ -27,37 +27,31 @@ def main():
         run(['git', 'fetch', '--depth=1', args.repo, args.commit], kit, log / 'fetch.log', 180)
         run(['git', 'checkout', '--detach', args.commit], kit, log / 'checkout.log', 30)
         make = ['make', f'PYTHON={sys.executable}', f'VERILATOR={args.verilator}']
-        run([*make, 'init', 'export'], kit, log / 'board-export.log', 240)
-        board, = (kit / 'dist').glob('*.tar')
-        manifest = kit / 'macro.json'
-        initial = read_json(manifest)
-        write_json(manifest, {**initial, 'clock': {'source': 'pll'}})
-        run([*make, 'export'], kit, log / 'pll-export.log', 240)
-        fast, = set((kit / 'dist').glob('*.tar')) - {board}
+        run([*make, 'init', 'export'], kit, log / 'template-export.log', 240)
+        archive, = (kit / 'dist').glob('*.tar')
+        package = archive.relative_to(work).as_posix()
+        assert 'clock' not in read_json(kit / 'macro.json')
         plan = work / 'assembly.json'
-        for label, reference, use_pll, slots in [
-            ('board', False, False, [42, 127]),
-            ('board-ref', True, False, [7, 42, 127]),
-            ('solo', False, True, [42]),
+        for label, reference, ref_pll, slots in [
+            ('solo', False, False, [42]),
+            ('repeated', False, False, [7, 42, 127]),
             ('shared', True, True, [42]),
         ]:
-            ref_pll = reference and use_pll
-            package = (fast if use_pll else board).relative_to(work).as_posix()
             write_json(plan, {'reference': reference, 'macros': [
                 {'slot': i, 'rtl_export': package} for i in slots]})
             out = work / label
             options = [f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}', f'REFERENCE_PLL={int(ref_pll)}']
             run([*make, *options, 'lint', 'integrate'], root, log / f'{label}-integrate.log', 360)
             lock = read_json(out / 'assembly.lock.json')
-            assert lock['pll_slots'] == (([0] if ref_pll else []) + slots if use_pll else [])
-            if use_pll:
-                handoff = work / f'{label}-handoff'
-                run([*make, *options, 'tapeout-export', f'TAPEOUT_OUTPUT={handoff}'],
-                    root, log / f'{label}-export.log', 180)
-                simulate_pads(handoff, log, label, reference=reference, ref_pll=ref_pll)
+            assert lock['pll'] == pll.COMMIT and all('clock' not in e for e in lock['slots'])
+            assert len({e['artifact'] for e in lock['slots']}) == 1
+            handoff = work / f'{label}-handoff'
+            run([*make, *options, 'tapeout-export', f'TAPEOUT_OUTPUT={handoff}'],
+                root, log / f'{label}-export.log', 180)
+            simulate_pads(handoff, log, label, slot7=7 in slots, slot127=127 in slots,
+                          reference=reference, ref_pll=ref_pll)
 
         # Test the lint path independently of the functional smoke bench.
-        write_json(manifest, initial)
         rtl = kit / 'rtl/MacroTop.sv'
         text = rtl.read_text()
         assert text.count('io_in[2]') == 1
@@ -74,7 +68,7 @@ def main():
                 raise
         else:
             raise AssertionError('same-pin combinational feedback escaped lint')
-    print('KIT INTEGRATION PASS: repeated board slots, feedback rejection, user and shared PLL pads')
+    print('KIT INTEGRATION PASS: single export, repeated slots, feedback rejection, user and shared PLL pads')
 
 
 if __name__ == '__main__':

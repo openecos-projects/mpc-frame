@@ -13,17 +13,18 @@ module FrameTechnologyTb;
   assign user_io[15] = data;
   assign user_io[16] = 1'b0;
   assign user_io[7] = force_conflict ? 1'b0 : 1'bz;
+  assign user_io[72:60] = reset ? 13'd0 : 13'bz;
   FrameTop dut(.*);
   FrameClockGate gate_probe(.clock(clock), .enable(gate_enable), .gated_clock(gated_clock));
-  always #5 clock = ~clock;
+  always #10 clock = ~clock;
 
   initial begin
-    #6; gate_enable = 1;
+    #11; gate_enable = 1;
     #1; if (gated_clock !== 0) $fatal(1, "ICG enabled in the middle of a high pulse");
-    #9; if (gated_clock !== 1) $fatal(1, "ICG did not enable at the next rising edge");
+    #19; if (gated_clock !== 1) $fatal(1, "ICG did not enable at the next rising edge");
     gate_enable = 0;
     #1; if (gated_clock !== 1) $fatal(1, "ICG truncated a high pulse");
-    #9; if (gated_clock !== 0) $fatal(1, "ICG did not disable");
+    #19; if (gated_clock !== 0) $fatal(1, "ICG did not disable");
     gate_test_done = 1;
   end
 

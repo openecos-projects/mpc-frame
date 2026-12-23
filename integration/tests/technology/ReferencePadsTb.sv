@@ -7,6 +7,7 @@ module ReferencePadsTb;
   assign user_io[6:0] = 7'b0;
   assign user_io[7] = 1'b1;
   assign user_io[12] = 1'b0;
+  assign user_io[72:60] = reset ? 13'd0 : 13'bz;
   FrameTop dut(.*);
   always #10 clock = ~clock;
   logic [31:0] command;

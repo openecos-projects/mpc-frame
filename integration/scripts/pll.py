@@ -15,6 +15,22 @@ MANIFEST = ROOT / "integration/technology/cx55/pll.sha256"
 FILES = {name: sha for sha, name in (line.split() for line in MANIFEST.read_text().splitlines())}
 
 
+def timing_profile():
+    """Select the CKOUT1 constraint only. Straps always control the silicon."""
+    spec = os.getenv("PLL_TIMING", "32,0,3")
+    if spec == "bp":
+        return {"bp": True, "hz": 25000000}
+    try:
+        n, select, od = map(int, spec.split(","))
+        if (select in (0, 1) and od in range(4) and n >= 17
+                and 20 <= n * (1 + select) <= 48):
+            return {"bp": False, "n": n, "select": select, "od": od,
+                    "hz": 25000000 * n * (1 + select) // (1 << od)}
+    except ValueError:
+        pass
+    raise ValueError("PLL_TIMING must be bp or a valid N,SELECT,OD tuple at 25 MHz")
+
+
 def verify(directory):
     for name, expected in FILES.items():
         path = directory / name
