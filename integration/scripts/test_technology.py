@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise real CX55 models, netlist integration, and a relocated logical handoff."""
+"""Exercise real ICS55 v2 models, netlist integration, and a relocated logical handoff."""
 from pathlib import Path
 import argparse
 import os
@@ -31,11 +31,13 @@ def main():
     cell = cell_name({'uid': uid, 'top': 'MacroTop'})
     (private / 'macro.v').write_text(f'''module {cell}(
 input wire clock, reset, input wire [65:0] io_in, output wire [65:0] io_out, io_oe);
-DFFRQX1H7L u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
-INVX1H7R u_inv (.A(io_in[9]), .Y(io_out[1]));
-INVX1H7H u_inv_h (.A(io_in[9]), .Y(io_out[2]));
-assign io_out[65:3] = 0;
-assign io_oe = reset ? 66'b0 : 66'h7;
+DFFRNQX1_9TLVT u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
+INVX1_9TSVT u_inv (.A(io_in[9]), .Y(io_out[1]));
+INVX1_9THVT u_inv_h (.A(io_in[9]), .Y(io_out[2]));
+SDFFRNQX1_9TSVT u_scan (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[3]),
+                         .SE(io_in[10]), .SI(io_in[11]));
+assign io_out[65:4] = 0;
+assign io_oe = reset ? 66'b0 : 66'hf;
 endmodule
 ''')
     entry = {'uid': uid, 'cell': cell, 'netlist': 'macro.v'}
@@ -83,7 +85,7 @@ endmodule
     run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
          '-Wno-fatal', '--top-module', 'FrameTop', '-F', 'elaboration.f'],
         reference_relocated, work / 'reference-elaboration.log', 180)
-    print('CX55 TECHNOLOGY AND RELOCATED EXPORT PASS')
+    print('ICS55 v2 TECHNOLOGY AND RELOCATED EXPORT PASS')
 
 
 if __name__ == '__main__':

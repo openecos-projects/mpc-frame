@@ -61,12 +61,12 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 
 RTL fallback 仅在集成层 build 副本中隔离内部 module/interface/package，保留宏顶层名，用户交付包不变。该副本同时用于日常组装和 tapeout-export。新交付格式为 3，不含 renames；仍可读取格式 2 的旧包，保留旧顶层及网表名称。
 
-外部模型统一配置在 `integration/libraries.json`，路径相对主仓库。`default_dependencies` 已设为 `["cx55-h7c-0110"]`，每个宏无需重复填写 0110 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
+外部模型统一配置在 `integration/libraries.json`，路径相对主仓库。`default_dependencies` 已设为 `["ics55-9t"]`，每个宏无需重复填写 ICS55 v2 9T 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
 
 生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
 
 `make assemble` 仅生成上述组装文件，`make lint` 仅生成并检查顶层，`make assembly-test` 仅测试当前配置中的宏，`make macro-test ARTIFACT=<完整摘要>` 单独测试已保存制品。这些是排查问题的入口；日常使用 `make integrate`。框架维护使用 `make regression`，工艺绑定或交付工具变更还需 `make technology-test`。
 
-普通顶层 lint 的 slot 0 使用轻量 reference 占位。完整 reference 仿真使用 `make reference-test`；正式 CX55 逻辑交付使用 `make tapeout-export`，自动包含真实 reference、工艺 IO、ICG、功能模型和约束模板，见 [CX55 顶层交付](tapeout.md)。
+普通顶层 lint 的 slot 0 使用轻量 reference 占位。完整 reference 仿真使用 `make reference-test`；正式 ICS55 v2 逻辑交付使用 `make tapeout-export`，自动包含真实 reference、工艺 IO、ICG、功能模型和约束模板，见 [ICS55 v2 顶层交付](tapeout.md)。
 
 `build/macros/<摘要>/` 是不进 Git 的可重建制品存储。同样内容重复运行不会创建新版本。内部存储保留原网表和可选 RTL tar，提交 assembly.json 与 libraries.json；新环境可重新生成。用户通过独立 User Kit 仓库完成设计接入，其文档站仅描述用户流程；公开主仓库提供开发者集成工具和文档。

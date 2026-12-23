@@ -5,7 +5,7 @@
 Python 3.12、pyslang 12.2.0 和 Verilator 5.050 是自动验收基线。集成工作区另外安装 PyYAML，用于 reference 配置与交付包生成；make setup 已包含。
 
 - source-check：Git 暂存区生成物检查、契约／包校验单元测试、双语文档与相对链接检查，以及 diff 检查。
-- frame-regression：当前 assembly 宏的边界测试、核心控制、IO 争用、公开 RTL 导出流程、同名设计隔离、RTL／网表和 127 槽位集成；另安装 Icarus Verilog，运行真实 CX55 模型与迁移后交付包测试。
+- frame-regression：当前 assembly 宏的边界测试、核心控制、IO 争用、公开 RTL 导出流程、同名设计隔离、RTL／网表和 127 槽位集成；另安装 Icarus Verilog，运行真实 ICS55 v2 模型与迁移后交付包测试。
 - reference-regression：完整 reference 测试，另需 RISC-V 工具链。
 
 独立 [mpc-user-kit 仓库](https://github.com/openecos-projects/mpc-user-kit) 自行运行 User Kit CI 和 Documentation Pages：前者验证工具单元测试和临时项目中的初始化、仿真、波形、RTL 导出及清理；后者构建双语用户文档，PR 只构建，main 更新后部署到[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。主仓库只运行上述三个集成 CI 作业，不复制或发布 User Kit。

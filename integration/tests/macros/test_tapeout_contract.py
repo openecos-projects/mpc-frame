@@ -109,11 +109,27 @@ class TechnologyProvenanceTest(unittest.TestCase):
         self.output = self.root / 'build/handoff'
 
     def test_library_label_cannot_substitute_different_implementation(self):
-        text = 'module ICGX1H7L(input CK,E,output ECK); assign ECK=CK; endmodule\n'
-        available = {'cx55-h7c-0110': (hashlib.sha256(text.encode()).hexdigest(), text)}
+        text = 'module CKGTX1_9TLVT(input CK,E,TE,output Q); assign Q=CK; endmodule\n'
+        available = {'ics55-9t': (hashlib.sha256(text.encode()).hexdigest(), text)}
         with self.assertRaisesRegex(MacroError, 'differs from the recorded'):
             export(self.root, self.manifest, self.output, available)
         self.assertFalse(self.output.exists())
+
+    def test_export_separates_functional_views_from_original_models(self):
+        shutil.copytree(ROOT / 'integration/rtl', self.root / 'integration/rtl')
+        output = export(self.root, self.manifest, self.output, self.available)
+        provenance = read_json(output / 'provenance.json')
+        lock = read_json(output / 'tapeout.lock.json')
+        models = {line for line in (output / 'simulation.f').read_text().splitlines()
+                  if line.startswith('models/')}
+        self.assertEqual(models, {'models/IC055L_GPIO3P3V_CDG.v', 'models/ics55-9t.sv'})
+        self.assertNotIn('models/', (output / 'synthesis.f').read_text())
+        self.assertEqual(lock['libraries']['ics55-9t'], lock['files']['models/ics55-9t.sv'])
+        self.assertEqual((output / 'models/LICENSE').read_bytes(),
+                         (self.root / 'integration/technology/cx55/models/LICENSE').read_bytes())
+        for name, entry in provenance['files'].items():
+            model = name if name in models else 'models/original/' + Path(name).name
+            self.assertEqual(hashlib.sha256((output / model).read_bytes()).hexdigest(), entry['sha256'])
 
     def test_handoff_uses_isolated_internal_rtl_and_original_tops(self):
         from mpc_macro.svtools import interface
@@ -149,7 +165,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
         fixture(user, 'a' * 32, 23)
         path = user / 'rtl/design.sv'
         template = path.read_text()
-        for top in ('uart_regs', 'P65_1233_PBMUX'):
+        for top in ('uart_regs', 'PDBSDU'):
             path.write_text(template.replace('MacroTop', top))
             config = read_json(user / 'macro.json')
             write_json(user / 'macro.json', {**config, 'top': top})
@@ -163,7 +179,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
             self.assertFalse(self.output.exists())
 
     def test_io_and_standard_cell_models_both_require_matching_hashes(self):
-        for filename in ('icsIOA_N55_3P3.v', 'ics55_LLSC_H7CH_0110.v'):
+        for filename in ('IC055L_GPIO3P3V_CDG.v', 'ICsprout55_9THVT_basic.v'):
             with self.subTest(filename=filename):
                 model = self.root / 'integration/technology/cx55/models' / filename
                 original = model.read_bytes()

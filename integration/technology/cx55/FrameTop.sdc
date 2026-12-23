@@ -7,7 +7,7 @@ if {![info exists FRAME_IO_MIN_NS]} { set FRAME_IO_MIN_NS -0.1 }
 if {![info exists FRAME_INPUT_TRANSITION_NS]} { set FRAME_INPUT_TRANSITION_NS 0.2 }
 if {![info exists FRAME_OUTPUT_LOAD_PF]} { set FRAME_OUTPUT_LOAD_PF 0.2 }
 
-# The clock propagates through PWE and the library-recognized ICG cells.
+# The clock propagates through POSCX and the library-recognized ICG cells.
 # No references to synthesis-generated gate names or artificial gated periods.
 create_clock -name frame_clock -period $FRAME_CLOCK_PERIOD_NS [get_ports clock]
 set frame_inputs [get_ports {user_io[*]}]

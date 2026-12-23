@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export a relocatable CX55 FrameTop logical handoff to the team backend."""
+"""Export a relocatable ICS55 v2 FrameTop logical handoff to the team backend."""
 from __future__ import annotations
 
 import argparse
@@ -13,34 +13,35 @@ import tempfile
 
 from integrate import assembly, generate, libraries
 from mpc_macro.macro_contract import MacroError, read_json, write_json
-from mpc_macro.svtools import DECLARATIONS, declarations, library_texts, parse_group, parse_text, syntax
+from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
+from technology import STANDARD_LIBRARY, io_declarations, library_text
 
 
-STANDARD_LIBRARY = 'cx55-h7c-0110'
-STANDARD_MODELS = tuple(f'models/ics55_LLSC_H7C{variant}_0110.v' for variant in 'HLR')
-IO_MODEL = 'models/icsIOA_N55_3P3.v'
+PDK_VERSION = 'ics55-v2'
+STANDARD_MODELS = tuple(f'models/ICsprout55_9T{variant}_basic.v' for variant in ('HVT', 'LVT', 'SVT'))
+IO_MODEL = 'models/IC055L_GPIO3P3V_CDG.v'
 
 
 def checked_technology(root: Path, available: dict) -> dict[str, bytes]:
     tech = root / 'integration/technology/cx55'
     provenance = read_json(tech / 'provenance.json')
-    if (provenance.get('standard_cell_version') != '0110'
+    if (provenance.get('standard_cell_version') != PDK_VERSION
             or not isinstance(provenance.get('files'), dict)
             or set(provenance['files']) != {*STANDARD_MODELS, IO_MODEL}):
-        raise MacroError('CX55 provenance must identify the IO model and all three 0110 libraries')
+        raise MacroError('ICS55 v2 provenance must identify the IO model and all three 9T libraries')
     models = {}
     for name in (*STANDARD_MODELS, IO_MODEL):
         record = provenance['files'][name]
         data = (tech / name).read_bytes()
         if (not isinstance(record, dict) or hashlib.sha256(data).hexdigest() != record.get('sha256')
-                or (name in STANDARD_MODELS and record.get('version') != '0110')):
+                or record.get('version') != PDK_VERSION):
             raise MacroError(f'original model hash/version mismatch: {name}')
         models[name] = data
     # The dependency label alone cannot prove which models were configured.
-    text = library_texts(tech, [{'name': STANDARD_LIBRARY, 'sources': list(STANDARD_MODELS),
-                                'functional': True}])[0][1]
+    text = library_text(tech, {'name': STANDARD_LIBRARY, 'sources': list(STANDARD_MODELS),
+                               'functional': True})
     if available.get(STANDARD_LIBRARY) != (hashlib.sha256(text.encode()).hexdigest(), text):
-        raise MacroError('configured CX55 library differs from the recorded 0110 functional models')
+        raise MacroError('configured ICS55 library differs from the recorded 9T functional models')
     return models
 
 
@@ -58,7 +59,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
     used = dict(assembly_libraries)
     standard = STANDARD_LIBRARY
     if standard not in available:
-        raise MacroError(f'CX55 export requires library {standard}')
+        raise MacroError(f'ICS55 v2 export requires library {standard}')
     originals = checked_technology(root, available)
     used[standard] = available[standard]
     # Detect collisions with the frame's process library before writing a handoff.
@@ -68,7 +69,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         if declared & names:
             raise MacroError(f'duplicate process/library definitions: {sorted(declared & names)}')
         declared |= names
-    io_names = set(declarations(parse_text(originals[IO_MODEL].decode()), allow_udp=True))
+    io_names = io_declarations(originals[IO_MODEL])
     if declared & io_names:
         raise MacroError(f'duplicate IO/library definitions: {sorted(declared & io_names)}')
     declared |= io_names
@@ -185,6 +186,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
         (staging / 'elaboration.f').write_text('-F synthesis.f\nchecks/cells.blackbox.sv\n')
         copy(tech / 'FrameTop.sdc', 'constraints/FrameTop.sdc')
         copy(tech / 'provenance.json', 'provenance.json')
+        copy(tech / 'models/LICENSE', 'models/LICENSE')
         # Retain original model bytes for provenance; only functional models
         # are compiled by this framework.
         (staging / 'models/original').mkdir()
@@ -198,9 +200,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
                          'if {[sizeof_collection $frame_macro] != 1} { error "missing hard macro instance" }\n'
                          'set_dont_touch $frame_macro true' for name in preserved) + '\n')
         (staging / 'README.md').write_text(
-            '# CX55 FrameTop logical handoff\n\n'
+            '# ICS55 v2 FrameTop logical handoff\n\n'
             'Top: FrameTop; clock/reset/user_io[72:0]. Read synthesis.f using -F semantics.\n'
-            'Link the real CX55 IO/H7CL libraries and macro timing models in the team backend.\n'
+            'Link the ICS55 v2 GPIO and 9T libraries and macro timing models in the team backend.\n'
             'Do not synthesize models/*.sv or models/*.v. Hard macros use preserved blackboxes.\n'
             'Source constraints/preserve_macros.tcl after link, before compile.\n'
             'constraints/FrameTop.sdc is a configurable timing template, not timing signoff.\n'
@@ -209,8 +211,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
             'elaboration.f contains cell blackboxes for structural lint only, not simulation.\n'
             'The reference slot uses real RTL and external flash/PSRAM pins, without device models.\n'
             'Physical data, power connectivity, pads for supplies, and placement belong to the backend.\n'
-            'Standard cells: CX55 0110 H7CH/H7CL/H7CR. simulation.f uses a functional view\n'
-            'with specify blocks removed; originals in models/original/ are retained for provenance only.\n')
+            'The 9T HVT, LVT and SVT functional view omits specify blocks and drives timing-check\n'
+            'nets from their input pins. See models/original/ and models/LICENSE for the sources.\n')
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
@@ -218,7 +220,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict) -> Path:
                       for p in sorted(staging.rglob('*')) if p.is_file()},
         })
         staging.rename(output)
-    print(f'CX55 logical handoff: {output}')
+    print(f'ICS55 v2 logical handoff: {output}')
     return output
 
 

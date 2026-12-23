@@ -15,8 +15,9 @@ from pathlib import Path
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
-from mpc_macro.svtools import declarations, emit, interface, library_texts, netlist_text, parse_text
+from mpc_macro.svtools import declarations, emit, interface, netlist_text, parse_text
 from mpc_macro.simulation import run, simulate
+from technology import library_text
 
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -44,7 +45,7 @@ def libraries(root: Path, config: Path) -> LibrarySet:
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in result:
             raise MacroError("invalid or duplicate library name")
         group = source_group(root, {k: v for k, v in item.items() if k not in {"name", "functional"}}, name)
-        text = library_texts(root, [{"name": name, "functional": item.get("functional", False), **group}])[0][1]
+        text = library_text(root, {"name": name, "functional": item.get("functional", False), **group})
         import hashlib
         result[name] = (hashlib.sha256(text.encode()).hexdigest(), text)
     if any(name not in result for name in defaults):
