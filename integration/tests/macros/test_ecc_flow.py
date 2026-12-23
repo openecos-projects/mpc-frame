@@ -74,12 +74,14 @@ class EccProjectTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'LEF, Liberty and GDS'):
                 ecc_flow.frame(project, project / 'process', args)
 
+    @patch.dict('os.environ', PLL_TIMING='20,1,2')
     def test_frame_filelist(self):
         (ROOT / 'build').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
             project = Path(name)
             args = self.frame_inputs(project)
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
+            self.assertNotIn('macro', config['params'])
             self.assertEqual(config['design']['top'], 'FrameTop')
             self.assertEqual(config['flow']['preset'], 'rtl2gds')
             self.assertEqual(config['flow']['skip_steps'], ['timing_optimization'])
@@ -98,7 +100,27 @@ class EccProjectTest(unittest.TestCase):
             self.assertEqual(ring['ring_cells'], [{'master': 'PVDDPOC', 'count': 1}])
             timing = tomllib.loads((project / 'timing.toml').read_text())
             self.assertIn('-period 20.0', timing['primary_clocks'])
+            self.assertIn('pll_out -period 4.000000000', timing['primary_clocks'])
+            self.assertIn('FRAME_PLL_PERIOD_NS 4.000000000',
+                          (project / 'handoff/constraints/FrameTop.sdc').read_text())
+            self.assertEqual(sources.count('handoff/checks/PLL_TOP.sv'), 1)
             self.assertEqual(timing['timing_exceptions'], '')
+
+    @patch.dict('os.environ', PLL_TIMING='bp')
+    def test_user_only_pll_placement_and_bypass_constraint(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
+            project = Path(name)
+            args = self.frame_inputs(project)
+            args.assembly.write_text(json.dumps({'reference': False, 'macros': []}))
+            config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
+            self.assertEqual(config['params']['macro']['placements'],
+                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
+            timing = tomllib.loads((project / 'timing.toml').read_text())
+            self.assertIn('pll_out -period 40.000000000', timing['primary_clocks'])
+            lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
+            self.assertEqual(lock['pll']['timing'], {'bp': True, 'hz': 25000000})
+            self.assertIsNone(lock['reference_hz'])
 
     def test_ecc_failure_is_fatal_and_logs_are_preserved(self):
         with tempfile.TemporaryDirectory() as temp, patch('ecc_flow.subprocess.run') as cli:

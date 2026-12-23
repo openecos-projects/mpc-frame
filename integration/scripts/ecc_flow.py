@@ -124,11 +124,9 @@ liberty = [
 '''
 
 
-def placement_profile(physical, enabled, density=None):
+def placement_profile(physical, density=None):
     """Select the placement target independently of die and core geometry."""
     if density is None:
-        if not enabled:
-            return physical
         density = 0.55
     if not 0.0 < density <= 1.0:
         raise ValueError('placement density must be in (0, 1]')
@@ -143,7 +141,6 @@ def frame(project, view, args):
     src = export(ROOT, args.assembly, project / 'handoff', libraries(ROOT, args.libraries),
                  reference_pll=getattr(args, 'reference_pll', False))
     lock = json.loads((src / 'tapeout.lock.json').read_text())
-    enabled = 'pll' in lock
     if any(slot['view'] == 'netlist' for slot in lock['slots']):
         raise ValueError('Hard macros require LEF, Liberty and GDS views. Signal-only handoff cannot implement them.')
     # The ECC front end defines SYNTHESIS. Only port declarations are needed
@@ -160,28 +157,34 @@ def frame(project, view, args):
     (project / 'filelist.f').write_text('\n'.join(lines) + '\n')
     for name in ('io.json', 'timing.toml'):
         shutil.copyfile(CONFIG / name, project / name)
-    physical = placement_profile((CONFIG / 'frame.toml').read_text(), enabled,
+    physical = placement_profile((CONFIG / 'frame.toml').read_text(),
                                  getattr(args, 'placement_density', None))
     # Small user-only PLL assemblies are IO-limited. Snap vertical margins
     # to whole 1.8 um rows so iFP can fit the 720 um side of the pad ring.
-    if enabled and not lock['reference']:
+    if not lock['reference']:
         physical = physical.replace('core_margin = [140, 140]', 'core_margin = [140, 140.4]')
-    if enabled:
-        timing = project / 'timing.toml'
-        # A primary root on the REFCLK sink would make ECC trace through
-        # the arc-less macro and claim CKOUT1 twice. Only CKOUT1 launches
-        # a second tree. The portable SDC retains both frequency ratios.
-        clocks = "create_clock -name pll_out -period 10.0 [get_pins u_pll/CKOUT1]\n"
-        marker = "create_clock -name frame_clock -period 20.0 [get_ports clock]\n"
-        text = timing.read_text()
-        if text.count(marker) != 1:
-            raise ValueError("PLL requires a 50 MHz board clock")
-        timing.write_text(text.replace(marker, marker + clocks))
-        # Shared 1.2 V rails for the abstract layout experiment only.
-        pins = {'VDD': ('AVDD', 'DVDD', 'DVDD_DRV'), 'VSS': ('AVSS', 'DVSS', 'DVSS_DRV')}
-        rules = [f'  {{net_name = "{net}", instance_pin_name = "{pin}", is_power = {str(net == "VDD").lower()}}},'
-                 for net, group in pins.items() for pin in group]
-        physical = physical.replace('global_connect = [', 'global_connect = [\n' + '\n'.join(rules))
+        # Place near the lower left. Keep the clipped MET3 stripe ends
+        # clear of MET4 rail via arrays at x=151 and 356 um.
+        physical += """
+[params.macro]
+placements = [{instance = "u_pll", x = 155.8, y = 154.8, orientation = "MX"}]
+"""
+    timing = project / 'timing.toml'
+    # A primary root on the REFCLK sink would make ECC trace through
+    # the arc-less macro and claim CKOUT1 twice. Only CKOUT1 launches
+    # a second tree. The portable SDC also models REFCLK.
+    period = 1e9 / lock['pll']['timing']['hz']
+    clocks = f"create_clock -name pll_out -period {period:.9f} [get_pins u_pll/CKOUT1]\n"
+    marker = "create_clock -name frame_clock -period 20.0 [get_ports clock]\n"
+    text = timing.read_text()
+    if text.count(marker) != 1:
+        raise ValueError("PLL requires a 50 MHz board clock")
+    timing.write_text(text.replace(marker, marker + clocks))
+    # Shared 1.2 V rails for the abstract layout experiment only.
+    pins = {'VDD': ('AVDD', 'DVDD', 'DVDD_DRV'), 'VSS': ('AVSS', 'DVSS', 'DVSS_DRV')}
+    rules = [f'  {{net_name = "{net}", instance_pin_name = "{pin}", is_power = {str(net == "VDD").lower()}}},'
+             for net, group in pins.items() for pin in group]
+    physical = physical.replace('global_connect = [', 'global_connect = [\n' + '\n'.join(rules))
     # ECC's IO-cell floorplan leaves external package pins without routing
     # shapes. Sizer's post-CTS global router requires a shape on each pin.
     skip = 'timing_optimization' if args.optimization == 'diff_opt' else 'diff_opt'
@@ -561,13 +564,10 @@ def main():
     inputs = pdk_inputs(root)
     view = initialise(project, ecc, root, inputs)
     config = frame(project, view, args)
-    lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
-    views = project / 'handoff/pll' if 'pll' in lock else None
-    if views:
-        pll.verify(views)
-        metadata = json.loads((project / 'inputs.json').read_text())
-        metadata['pll'] = {'commit': pll.COMMIT, 'files': pll.FILES}
-        (project / 'inputs.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n')
+    views = pll.verify(project / 'handoff/pll')
+    metadata = json.loads((project / 'inputs.json').read_text())
+    metadata['pll'] = {'commit': pll.COMMIT, 'files': pll.FILES}
+    (project / 'inputs.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n')
     (project / 'ecc.toml').write_text(config + technology(view, True, pll_views=views))
     invoke(ecc, project, 'version')
     print(invoke(ecc, project, 'check', '--plain').read_text())

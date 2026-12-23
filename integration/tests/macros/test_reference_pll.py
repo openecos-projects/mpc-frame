@@ -1,4 +1,4 @@
-"""PLL configuration is opt-in and its integration views must stay pinned."""
+"""The shared PLL is always present. Its integration views must stay pinned."""
 import hashlib
 from pathlib import Path
 import tempfile
@@ -47,13 +47,12 @@ class ReferencePllTest(unittest.TestCase):
 
     def test_placement_density(self):
         source = (ecc_flow.CONFIG / 'frame.toml').read_text()
-        self.assertEqual(ecc_flow.placement_profile(source, False), source)
         for requested, expected in [(None, 0.55), (0.25, 0.25)]:
             with self.subTest(density=requested):
-                config = tomllib.loads(ecc_flow.placement_profile(source, True, requested))
+                config = tomllib.loads(ecc_flow.placement_profile(source, requested))
                 place = config['params']['step']['placement']['place']
                 self.assertEqual(place.pop('target_density'), expected)
                 self.assertEqual(config, tomllib.loads(source))
         for invalid in [0.0, -1.0, 1.01, float('nan')]:
             with self.assertRaisesRegex(ValueError, 'placement density'):
-                ecc_flow.placement_profile(source, True, invalid)
+                ecc_flow.placement_profile(source, invalid)
