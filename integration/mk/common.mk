@@ -15,7 +15,12 @@ VERILATOR_PROCASSINIT_FLAG = $(shell \
 		printf '%s' '-Wno-PROCASSINIT'; \
 	fi; \
 	rm -f $$tmp)
-MACRO_TOOLS ?= git+https://github.com/openecos-projects/mpc-user-kit.git@172da2b03909dbe06420817579854acc85890884
+# A sibling clone can supply the exact release commit before it is on GitHub.
+# Use git+file, never the sibling's working tree, unless explicitly requested.
+KIT_COMMIT := 99aca4a15d8dcc81e1926b4bced0f53126b5113b
+KIT_CHECKOUT := $(abspath $(FRAME_ROOT)/../mpc-user-kit)
+KIT_REPO = $(if $(shell git -C "$(KIT_CHECKOUT)" cat-file -e "$(KIT_COMMIT)^{commit}" 2>/dev/null && echo yes),file://$(KIT_CHECKOUT),https://github.com/openecos-projects/mpc-user-kit.git)
+MACRO_TOOLS ?= git+$(KIT_REPO)@$(KIT_COMMIT)
 ICS55_PLL_ROOT ?= $(FRAME_ROOT)/.local/ics55_ecos_pll
 export ICS55_PLL_ROOT
 REFERENCE_PLL ?= 0
