@@ -62,7 +62,9 @@ def simulate_pads(handoff, log, label, *, board=False, peer=False, reference=Fal
          '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
         handoff, log / f'{label}-compile.log', 180)
     run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 90)
-    assert 'USER PLL PASS' in (log / f'{label}.log').read_text()
+    output = (log / f'{label}.log').read_text()
+    assert 'USER PLL PASS' in output
+    assert 'WARNING: checks/apb4_rcu.sv' not in output, output
 
 
 def main():

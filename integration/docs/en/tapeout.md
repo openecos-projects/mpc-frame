@@ -41,7 +41,7 @@ The default `ics55-9t-basic` dependency combines signal-only 9THVT, 9TLVT and 9T
 | constraints/ | FrameTop.sdc timing template and preserve_macros.tcl |
 | tapeout.lock.json, provenance.json | Slots, views, model sources and file hashes |
 
-Paths are relative to the handoff. Run Icarus from there with `-g2012 -gno-assertions -f simulation.f` and a testbench for reference. Simulation views under checks/ name the PLIC generate index explicitly and isolate the RCU test clock bit in a separate variable. Synthesis uses the originals. Icarus skips concurrent assertions. Procedural checks remain active. See the [verification guide](verification.md).
+Paths are relative to the handoff. Run Icarus from there with `-g2012 -gno-assertions -f simulation.f` and a testbench for reference. Simulation views under checks/ name the PLIC generate index explicitly and isolate the RCU test clock bit in a separate variable. When reset is settling and the divider select is unknown, the RCU simulation view keeps the default divider. Unknown codes after reset still trigger the diagnostic. Synthesis uses the originals. Icarus skips concurrent assertions. Procedural checks remain active. See the [verification guide](verification.md).
 
 `make technology-test` relocates two handoffs and removes the input sources. The netlist case exercises two slots, an empty slot, clock isolation, a flip-flop, two inverter variants, pad readback, contention and release. Reference checks the PSRAM decode separately and observes reset isolation, UART idle and the first SPI read at package pins. Full software regression uses Verilator with logical pins. Four-state coverage excludes full firmware boot and exhaustive cell testing.
 

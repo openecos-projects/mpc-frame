@@ -75,6 +75,10 @@ module FramePllPadsTb;
       if (user_io[10] !== 1'b0) $fatal(1,"early flash CS");
       command = {command[30:0], user_io[11]};
     end
+    if (dut.u_reference.u_reference_soc.soc.DefDevice_4.m.apb4_presetn !== 1'b1 ||
+        dut.u_reference.u_reference_soc.soc.DefDevice_4.m.s_bit_cdiv !== 2'b00 ||
+        dut.u_reference.u_reference_soc.soc.DefDevice_4.m.s_core_div_val !== 8'd3)
+      $fatal(1, "RCU divider did not leave reset with the default selection");
     if (ref_edges < 32 || command !== 32'h03000000 || user_io[8] !== 1)
       $fatal(1, "bad XIP command or UART idle");
     check_user();

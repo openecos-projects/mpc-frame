@@ -167,6 +167,13 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             marker = '  // test clock out\n'
             if text.count(test_pin) != 6 or text.count(marker) != 1:
                 raise MacroError('review simulation adapter for changed RCU test clock')
+            # Before the reset flop settles the divider select is X for
+            # a delta cycle. Retain the RTL's default divider then. Once
+            # reset releases, unknown codes must still trigger the diagnostic.
+            decode = 'unique case (s_bit_cdiv)'
+            if text.count(decode) != 1 or text.count("s_core_div_val = 8'd3;") != 2:
+                raise MacroError('review simulation adapter for changed RCU divider')
+            text = text.replace(decode, "if (apb4_presetn === 1'b1 || !$isunknown(s_bit_cdiv)) " + decode)
             view = 'checks/apb4_rcu.sv'
             (staging / view).write_text(text.replace(test_pin, 'frame_test_clk').replace(
                 marker, marker + '  logic frame_test_clk;\n'

@@ -41,7 +41,7 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 | constraints/ | FrameTop.sdc 时序模板和 preserve_macros.tcl 宏保护脚本 |
 | tapeout.lock.json、provenance.json | 槽位、逻辑视图、模型来源和文件摘要 |
 
-路径相对交付目录。Icarus 在此目录运行，编译 reference 使用 `-g2012 -gno-assertions -f simulation.f` 并提供测试台。checks/ 下的仿真副本显式声明 PLIC 生成索引，将 RCU 测试时钟位分离到独立变量。综合使用原件。Icarus 跳过并发断言，测试台保留过程检查。工具基线见[验证说明](verification.md)。
+路径相对交付目录。Icarus 在此目录运行，编译 reference 使用 `-g2012 -gno-assertions -f simulation.f` 并提供测试台。checks/ 下的仿真副本显式声明 PLIC 生成索引，将 RCU 测试时钟位分离到独立变量。RCU 分频选择在复位建立且选择值未知时沿用默认值，释放后仍检查未知编码。综合使用原件。Icarus 跳过并发断言，测试台保留过程检查。工具基线见[验证说明](verification.md)。
 
 `make technology-test` 在移走输入后检查两种交付包。网表用例覆盖两个槽位、空槽、时钟门隔离、触发器、两类反相器、IO 读回、争用与释放。reference 用例独立检查 PSRAM 地址译码，并从外部引脚检查复位高阻、UART 空闲和首条 SPI 读命令。完整软件回归使用 Verilator 的逻辑引脚。四态测试尚未覆盖全部单元或完整固件启动。
 
