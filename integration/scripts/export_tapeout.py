@@ -13,7 +13,7 @@ import tempfile
 
 import pll
 from integrate import assembly, generate, libraries, reference_hz
-from mpc_macro.macro_contract import MacroError, read_json, write_json
+from mpc_macro.macro_contract import INTERFACE, MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
 from ics55 import IO_MODEL, STANDARD_LIBRARY, STANDARD_MODELS, io_definitions, model_text
 
@@ -269,7 +269,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'Hold reset high for >=20 board edges, with slot [6:0] and straps stable for the final two.',
             'Wait for pad outputs to turn off before driving reset straps. Keep the board clock running.',
             'Drive user_io[72:60] = {pll_en, pll_bp, N[7:0], SELECT, OD[1:0]} during reset only.',
-            'Release strap drivers at reset deassertion. All payload pins then belong to the active slot.',
+            'Release both slot and clock drivers at reset deassertion. All 73 pads then belong to the selected slot.',
+            f'{INTERFACE} IO bits 0..65 map to pads 7..72. Bits 66..72 map to pads 0..6.',
+            'For slot 0, GPIO 0..53 use pads 19..72 and GPIO 54..60 use pads 0..6.',
             'pll_en=0 selects 50 MHz direct. With pll_en=1, BP gives 25 MHz or use 25*N*(1+SELECT)/2^OD MHz.',
             'Examples for direct, BP and 100 MHz are 0x0000, 0x1800 and 0x1103 respectively.',
             'N must be 20..48 for SELECT=0 or 17..24 for SELECT=1 in multiply mode.',
@@ -293,6 +295,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             + '\n'.join(notes) + '\n')
         write_json(staging / 'tapeout.lock.json', {
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
+            'interface': INTERFACE, 'slot_reset_pins': [6, 0],
+            'io_pad_by_bit': list(range(7, 73)) + list(range(7)),
             'reference_hz': firmware_hz,
             'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
                     'instance': 'u_pll', 'timing': timing,

@@ -1,7 +1,7 @@
 // Adapter from the FrameTop payload bus to the fixed reference SoC IO map.
 
 module ReferenceDesign0 #(
-  parameter int IO_WIDTH = 66
+  parameter int IO_WIDTH = 73
 ) (
   input  logic [IO_WIDTH-1:0] io_in,
   input  logic clock,
@@ -11,9 +11,9 @@ module ReferenceDesign0 #(
 );
 
 `ifdef FRAME_USE_REFERENCE
-  wire [53:0] gpio_in = io_in[65:12];
-  wire [53:0] gpio_out;
-  wire [53:0] gpio_dir;
+  wire [60:0] gpio_in = io_in[72:12];
+  wire [60:0] gpio_out;
+  wire [60:0] gpio_dir;
   wire uart_tx;
   wire flash_sck;
   wire flash_cs_n;
@@ -88,8 +88,8 @@ module ReferenceDesign0 #(
     io_out[11:8] = psram_dio_out;
     io_oe[7:6] = 2'b11;
     io_oe[11:8] = psram_dio_oe;
-    io_out[65:12] = gpio_out;
-    io_oe[65:12] = gpio_dir;
+    io_out[72:12] = gpio_out;
+    io_oe[72:12] = gpio_dir;
   end
 `else
   always_comb begin

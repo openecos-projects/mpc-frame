@@ -9,9 +9,9 @@ module FrameReferenceSoC (
   input        reset,
   input        uart0_rx,
   output       uart0_tx,
-  input  [53:0] gpio_in,
-  output [53:0] gpio_out,
-  output [53:0] gpio_oe,
+  input  [60:0] gpio_in,
+  output [60:0] gpio_out,
+  output [60:0] gpio_oe,
   output       flash_sck_o,
   output       flash_cs_n,
   output       flash_mosi_o,
@@ -24,7 +24,7 @@ module FrameReferenceSoC (
 );
 
   wire [2:0] psram_nss_o;
-  wire [63:0] gpio_in_full = {10'b0, gpio_in};
+  wire [63:0] gpio_in_full = {3'b0, gpio_in};
   wire [63:0] gpio_out_full;
   wire [63:0] gpio_oe_full;
 
@@ -51,8 +51,8 @@ module FrameReferenceSoC (
     .gpio0_gpio_dir_o  (gpio_oe_full)
   );
 
-  assign gpio_out = gpio_out_full[53:0];
-  assign gpio_oe = gpio_oe_full[53:0];
+  assign gpio_out = gpio_out_full[60:0];
+  assign gpio_oe = gpio_oe_full[60:0];
   assign psram_cs_n = psram_nss_o[0];
 
 endmodule

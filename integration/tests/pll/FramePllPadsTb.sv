@@ -3,13 +3,13 @@ module FramePllPadsTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock = 0, reset = 1;
   logic [6:0] id = 7;
-  logic user_drive = 0, ref_drive = 0;
+  logic user_drive = 0, ref_drive = 0, drive_straps = 0;
   tri [72:0] user_io;
-  assign user_io[6:0] = id;
+  assign user_io[6:0] = drive_straps ? id : 7'bz;
   assign user_io[16:15] = user_drive ? 2'b01 : 2'bzz;
   assign user_io[7] = ref_drive ? 1'b1 : 1'bz;
   assign user_io[12] = ref_drive ? 1'b0 : 1'bz;
-  assign user_io[72:60] = reset ? (id == 0 ? 13'h1103 : 13'd0) : 13'bz;
+  assign user_io[72:60] = drive_straps ? (id == 0 ? 13'h1103 : 13'd0) : 13'bz;
   FrameTop dut(.*);
   always #10 clock = !clock;
 
@@ -35,22 +35,26 @@ module FramePllPadsTb;
     ref_drive = 0;
     reset = 1;
     #2 id = slot;
-    repeat (20) @(negedge clock);
+    @(negedge clock);
+    if (user_io[6:0] !== 7'bz || user_io[72:60] !== 13'bz || dut.payload_oe !== 0)
+      $fatal(1, "slot or PLL pads still driven on reset");
+    drive_straps = 1;
+    repeat (19) @(negedge clock);
     if (dut.payload_oe !== 0 || user_io[59:7] !== {53{1'bz}}) $fatal(1, "reset isolation");
     user_edges = 0;
     ref_edges = 0;
     user_drive = slot == 7;
     ref_drive = slot == 0;
     start = $time;
+    drive_straps = 0;
     reset = 0;
   endtask
 
   task automatic check_user;
     select_slot(7);
     repeat (10) @(negedge clock);
-    id = 0; // cannot reselect while running
     repeat (12) @(negedge clock);
-    if (user_edges != 22 || user_io[9:7] !== 3'b111 || dut.pll_enable)
+    if (user_edges != 22 || dut.design_id !== 7 || user_io[9:6] !== 4'b1111 || dut.pll_enable)
       $fatal(1, "slot 7 output, clock count or EN");
   endtask
 
@@ -59,7 +63,7 @@ module FramePllPadsTb;
     check_user();
     select_slot(127);
     repeat (1100) @(negedge clock);
-    if (user_io[72:7] !== {66{1'bz}} || dut.pll_enable) $fatal(1,"empty slot");
+    if (user_io !== {73{1'bz}} || dut.pll_enable) $fatal(1,"empty slot");
     select_slot(0);
     repeat (150) @(negedge clock);
     if (dut.selection_valid || user_io[11:8] !== 4'bzzzz) $fatal(1,"acquisition isolation");

@@ -350,13 +350,13 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
                 sim.append(relative(path))
                 name = f"blackbox-{entry['uid']}.sv"
                 (staging / name).write_text(f"(* blackbox *) module {entry['cell']} (\n"
-                    "input wire clock, reset, input wire [65:0] io_in,\n"
-                    "output wire [65:0] io_out, io_oe); endmodule\n")
+                    "input wire clock, reset, input wire [72:0] io_in,\n"
+                    "output wire [72:0] io_out, io_oe); endmodule\n")
                 synth.append(name)
         for name, sources in (("simulation.f", sim), ("synthesis.f", synth)):
             (staging / name).write_text("\n".join(sources + [relative(root / "integration/rtl/FrameTop.sv")]) + "\n")
         write_json(staging / "assembly.lock.json", {
-            "format": 1, "reference": config["reference"], "reference_hz": firmware_hz, "pll": pll.COMMIT,
+            "format": 1, "interface": INTERFACE, "reference": config["reference"], "reference_hz": firmware_hz, "pll": pll.COMMIT,
             "libraries": {name: sha for name, (sha, _) in used.items()},
             "slots": [{k: v for k, v in entry.items() if k not in {"directory", "metadata"}} | {
                 "views": {view: str((entry["directory"] / path).relative_to(root))

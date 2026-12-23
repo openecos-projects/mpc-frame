@@ -68,8 +68,8 @@ class EccProjectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
             project = Path(name)
             (project / 'slot7.v').write_text(
-                "module Chip(input wire clock, reset, input wire [65:0] io_in, "
-                "output wire [65:0] io_out, io_oe); assign io_out = io_in; assign io_oe = '0; endmodule\n")
+                "module Chip(input wire clock, reset, input wire [72:0] io_in, "
+                "output wire [72:0] io_out, io_oe); assign io_out = io_in; assign io_oe = '0; endmodule\n")
             args = self.frame_inputs(project, [{'slot': 7, 'uid': 'a' * 32, 'cell': 'Chip', 'netlist': 'slot7.v'}])
             with self.assertRaisesRegex(ValueError, 'LEF, Liberty and GDS'):
                 ecc_flow.frame(project, project / 'process', args)

@@ -9,7 +9,7 @@ Retained blocks:
 
 - NPC core 0
 - UART16550 UART0
-- two GPIO groups: 32 bits and 22 bits
+- two GPIO groups with 32 and 29 bonded bits, respectively. See the [runtime mapping](../docs/en/reference-design.md)
 - SPI Flash XIP controller and simulation model
 - one 8 MiB QSPI PSRAM controller and simulation model
 - RCU, CLINT, and PLIC required by the CPU

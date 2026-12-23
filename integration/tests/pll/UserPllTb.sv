@@ -12,11 +12,13 @@ module UserPllTb #(
   localparam logic [12:0] BYPASS = 13'h1800; // N=0 ignored
   localparam logic [12:0] FAST = {2'b10, 8'd32, 1'b0, 2'd3};
   logic clock = 0, reset = 1;
-  logic [6:0] id = 42;
+  logic [6:0] id = 42, slot_pattern = 0;
   logic [12:0] straps = DIRECT, pattern = 0;
   logic drive_straps = 0, drive_user = 0, drive_ref = 0, drive_inputs = 0;
   tri [72:0] user_io;
-  assign user_io[6:0] = id;
+  assign user_io[6:0] = drive_straps ? id : drive_inputs ? slot_pattern : 7'bz;
+  // The output fixture forwards seven independent inputs onto the slot pads.
+  assign user_io[17:11] = drive_user && DRIVE_HIGH_PINS ? slot_pattern : 7'bz;
   assign user_io[9] = drive_user ? 1'b1 : 1'bz;
   assign user_io[7] = drive_ref ? 1'b1 : 1'bz;
   assign user_io[12] = drive_ref ? 1'b0 : 1'bz;
@@ -46,15 +48,17 @@ module UserPllTb #(
     drive_user = 0;
     drive_ref = 0;
     reset = 1;
-    #2 id = slot[6:0];
+    #2 id = ~slot[6:0];
     // Config is allowed to change while reset is high.
     @(negedge clock);
-    if (dut.payload_oe !== 0 || user_io[72:60] !== 13'bz) $fatal(1, "strap bus not released");
+    if (dut.payload_oe !== 0 || user_io[72:60] !== 13'bz || user_io[6:0] !== 7'bz) $fatal(1, "strap bus not released");
     drive_straps = 1;
     repeat (17) @(negedge clock);
+    id = slot[6:0];
     straps = value;
     repeat (2) @(negedge clock);
-    if (dut.design_reset !== '1 || dut.design_clock !== 0 || dut.pll_enable !== 0 ||
+    if (dut.design_id !== slot[6:0] || dut.design_reset !== '1 ||
+        dut.design_clock !== 0 || dut.pll_enable !== 0 ||
         dut.payload_oe !== 0 || user_io[59:7] !== {53{1'bz}}) $fatal(1, "reset isolation");
     current = slot;
     period = ns;
@@ -70,7 +74,7 @@ module UserPllTb #(
     select_slot(slot, value, 0);
     repeat (1100) @(negedge clock);
     if (edges || dut.pll_enable !== 0 || dut.refclk !== 0 || dut.selection_valid !== 0 ||
-        dut.design_reset !== '1 || dut.payload_oe !== 0 || user_io[72:60] !== 13'bz)
+        dut.design_reset !== '1 || dut.payload_oe !== 0 || user_io[72:60] !== 13'bz || user_io[6:0] !== 7'bz)
       $fatal(1, "invalid configuration or empty slot enabled");
   endtask
 
@@ -88,10 +92,15 @@ module UserPllTb #(
     id = slot == 7 ? 42 : 7;
     drive_inputs = !DRIVE_HIGH_PINS;
     for (int n = 1; n <= 96; ++n) begin
+      slot_pattern = 7'b1 << (n % 7);
+      if (n >= 8) slot_pattern = n[6:0];
       pattern = n[0] ? 13'h1fff : 13'd0;
       @(posedge dut.design_clock[slot]);
       #0.1;
       if (user_io[8:7] !== {1'b1, n[0]}) $fatal(1, "loopback/heartbeat slot %0d", slot);
+      if (dut.design_id !== slot[6:0] || dut.payload_in[72:66] !== slot_pattern ||
+          user_io[6:0] !== slot_pattern || dut.payload_oe[72:66] !== {7{DRIVE_HIGH_PINS}})
+        $fatal(1, "runtime selection or pad mapping changed, slot %0d", slot);
       if (dut.straps !== value || dut.payload_in[65:53] !== pattern ||
           user_io[72:60] !== pattern || dut.payload_oe[65:53] !== {13{DRIVE_HIGH_PINS}})
         $fatal(1, "strap freeze or user IO ownership");
@@ -107,18 +116,20 @@ module UserPllTb #(
     logic expected;
     @(negedge clock);
     reset = 1;
+    drive_inputs = 0;
     drive_user = 0;
     @(negedge clock);
     drive_straps = 1;
     legal = 0;
     for (int word = 0; word < 8192; ++word) begin
+      id = word[6:0];
       straps = word[12:0];
       repeat (2) @(negedge clock);
       n = word[10:3];
       vco = 25 * n * (word[2] ? 2 : 1);
       expected = word[12:11] == 2'b10 && n >= 17 && vco >= 500 && vco <= 1200;
       if (expected) legal++;
-      if (dut.straps !== straps || dut.direct !== !word[12] ||
+      if (dut.design_id !== id || dut.straps !== straps || dut.direct !== !word[12] ||
           dut.bypass !== (&word[12:11]) || dut.multiply !== expected ||
           dut.payload_oe !== 0 || dut.pll_enable !== 0 || dut.design_clock !== 0 ||
           dut.design_reset !== '1) $fatal(1, "strap decode %h", straps);
@@ -144,9 +155,10 @@ module UserPllTb #(
     user_test(42, BYPASS, 40);
     user_test(42, FAST, 10);
     @(negedge dut.design_clock[42]);
+    drive_inputs = 0;
     force dut.pll_source = 1'b0;
     repeat (40) @(negedge clock);
-    if (dut.design_reset !== '1 || dut.payload_oe !== 0 || user_io[8:7] !== 2'bzz)
+    if (dut.design_reset !== '1 || dut.payload_oe !== 0 || user_io[8:7] !== 2'bzz || user_io[6:0] !== 7'bz)
       $fatal(1, "missing clock did not isolate the active slot");
     release dut.pll_source;
     repeat (60) @(negedge clock);

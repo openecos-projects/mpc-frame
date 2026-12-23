@@ -122,31 +122,34 @@ void set_frame_bit(VFrameTop* top, std::uint32_t bit, bool value) {
   }
 }
 
+constexpr unsigned gpio_count = 61;
+constexpr std::uint32_t gpio_pad(std::uint32_t bit) {
+  return bit < 54 ? bit + 19 : bit - 54;
+}
+
 void drive_inputs(VFrameTop* top, int uart_rx, std::uint64_t gpio_in,
                   std::uint64_t gpio_drive) {
-  for (std::uint32_t bit = 0; bit < 7; ++bit) {
-    set_frame_bit(top, bit, false);
-  }
   set_frame_bit(top, 7, uart_rx != 0);
   // Reset-time strap drivers take precedence over the GPIO stimulus.
   constexpr unsigned straps = SLOT_MHZ == 100 ? 0x1103 : 0;
   if (top->reset) {
+    for (unsigned i = 0; i < 7; ++i) set_frame_bit(top, i, false);
     for (unsigned i = 0; i < 13; ++i) {
       set_frame_bit(top, 60 + i, (straps >> i) & 1U);
     }
   }
-  for (std::uint32_t gpio_bit = 0; gpio_bit < 54; ++gpio_bit) {
+  for (std::uint32_t gpio_bit = 0; gpio_bit < gpio_count; ++gpio_bit) {
     if (top->reset && gpio_bit >= 41) continue;
     if (((gpio_drive >> gpio_bit) & 1ULL) != 0) {
-      set_frame_bit(top, 19 + gpio_bit, ((gpio_in >> gpio_bit) & 1ULL) != 0);
+      set_frame_bit(top, gpio_pad(gpio_bit), ((gpio_in >> gpio_bit) & 1ULL) != 0);
     }
   }
 }
 
 std::uint64_t sample_gpio(const VFrameTop* top) {
   std::uint64_t value = 0;
-  for (std::uint32_t gpio_bit = 0; gpio_bit < 54; ++gpio_bit) {
-    const std::uint32_t frame_bit = 19 + gpio_bit;
+  for (std::uint32_t gpio_bit = 0; gpio_bit < gpio_count; ++gpio_bit) {
+    const std::uint32_t frame_bit = gpio_pad(gpio_bit);
     value |= static_cast<std::uint64_t>(
                  (top->user_io[frame_bit / 32] >> (frame_bit % 32)) & 1U)
              << gpio_bit;
@@ -273,7 +276,11 @@ int main(int argc, char** argv) {
     std::cerr << "SIM FAIL: set +uart-stop-text or +gpio-expect for acceptance\n";
     return 2;
   }
-  constexpr auto gpio_mask = (1ULL << 54) - 1;
+  constexpr auto gpio_mask = (1ULL << gpio_count) - 1;
+  if (gpio_drive & ~gpio_mask) {
+    std::cerr << "SIM FAIL: GPIO drive exceeds bonded bits\n";
+    return 2;
+  }
   if (!gpio_expect_values.empty() &&
       (gpio_expect_mask == 0 || (gpio_expect_mask & ~gpio_mask) || (gpio_expect_mask & gpio_drive))) {
     std::cerr << "SIM FAIL: GPIO mask must select bonded bits without external drive\n";

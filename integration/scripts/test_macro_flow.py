@@ -31,19 +31,23 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
     tb.write_text('''module AssemblyTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock;
-  logic reset=1;
+  logic reset=1, drive_straps=0;
   tri [72:0] pins;
   logic [6:0] selected=0;
-  assign pins[6:0] = selected;
+  assign pins[6:0] = drive_straps ? selected : 7'bz;
   assign pins[22:15] = 8'h3c;
-  assign pins[72:60] = reset ? 13'd0 : 13'bz;
+  assign pins[72:60] = drive_straps ? 13'd0 : 13'bz;
   FrameTop dut(.clock(clock), .reset(reset), .user_io(pins));
   initial clock=0;
   always #10 clock=~clock;
   task automatic select_slot(input logic [6:0] value);
     @(negedge clock); reset=1; selected=value;
-    repeat(20) @(negedge clock);
+    @(negedge clock);
+    if (dut.payload_oe !== 0) $fatal(1, "slot and PLL turnaround");
+    drive_straps=1;
+    repeat(19) @(negedge clock);
     if (dut.payload_oe !== 0) $fatal(1, "reset isolation");
+    drive_straps=0;
     reset=0;
     repeat(6) @(negedge clock);
   endtask

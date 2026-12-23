@@ -4,7 +4,7 @@ module ReferencePadsTb;
   logic clock = 0;
   logic reset = 1;
   tri [72:0] user_io;
-  assign user_io[6:0] = 7'b0;
+  assign user_io[6:0] = reset ? 7'd0 : 7'bz;
   assign user_io[7] = 1'b1;
   assign user_io[12] = 1'b0;
   assign user_io[72:60] = reset ? 13'd0 : 13'bz;

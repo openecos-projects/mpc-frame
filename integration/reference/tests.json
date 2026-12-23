@@ -43,10 +43,10 @@
       "max_cycles": 3000000,
       "uart_stop_text": "gpio ok",
       "uart_fail_text": "gpio fail",
-      "gpio_in": "0x0000000400000004",
-      "gpio_drive": "0x0000000c0000000c",
-      "gpio_expect": "1,2,3,0,0x100000000,0x200000000,0x300000000,0",
-      "gpio_expect_mask": "0x300000003"
+      "gpio_in": "0x0500000400000004",
+      "gpio_drive": "0x0f00000c0000000c",
+      "gpio_expect": "1,2,3,0,0x100000000,0x200000000,0x300000000,0,0x40000000000000,0x80000000000000,0x1000000000000000,0",
+      "gpio_expect_mask": "0x10c0000300000003"
     },
     {
       "name": "psram",

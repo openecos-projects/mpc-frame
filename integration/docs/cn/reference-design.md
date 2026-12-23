@@ -4,6 +4,8 @@
 
 `REFERENCE_PLL=1` 为槽位 0 生成 100 MHz 固件和仿真激励，缺省为 50 MHz。实际工作频率由复位时的[共享 PLL 引脚](pll.md)决定，运行参考固件时请匹配配置。
 
+下表列出运行时功能，共引出 61 位 GPIO。复位时板端用 `user_io[6:0]` 选择槽位 0，`user_io[72:60]` 设置时钟，释放时交回两组引脚。GPIO1[31:29] 未引出，输入固定为零。[板级交接](io-map.md)适用于重复复位。
+
 `integration/reference/` 是 `mpc-frame` 当前附带的 SoC 参考设计。
 
 ## 工程边界
@@ -18,7 +20,7 @@
 
   | IO | 功能 |
   | --- | --- |
-  | `user_io[6:0]` | Design ID |
+  | `user_io[6:0]` | GPIO1[28:22] |
   | `user_io[7]` | UART0 RX |
   | `user_io[8]` | UART0 TX |
   | `user_io[9]` | SPI Flash SCK |

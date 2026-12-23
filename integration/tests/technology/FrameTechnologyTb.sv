@@ -3,17 +3,18 @@ module FrameTechnologyTb;
   logic clock = 0;
   logic reset = 1;
   logic [6:0] select = 1;
+  logic drive_straps = 0;
   logic data = 1;
   logic force_conflict = 0;
   logic gate_enable = 0;
   logic gate_test_done = 0;
   wire gated_clock;
   tri [72:0] user_io;
-  assign user_io[6:0] = select;
+  assign user_io[6:0] = drive_straps ? select : 7'bz;
   assign user_io[15] = data;
   assign user_io[16] = 1'b0;
   assign user_io[7] = force_conflict ? 1'b0 : 1'bz;
-  assign user_io[72:60] = reset ? 13'd0 : 13'bz;
+  assign user_io[72:60] = drive_straps ? 13'd0 : 13'bz;
   FrameTop dut(.*);
   FrameClockGate gate_probe(.clock(clock), .enable(gate_enable), .gated_clock(gated_clock));
   always #10 clock = ~clock;
@@ -30,8 +31,13 @@ module FrameTechnologyTb;
 
   task automatic select_slot(input logic [6:0] slot);
     @(negedge clock); reset = 1; select = slot;
-    repeat (20) @(negedge clock);
+    @(negedge clock);
+    if (user_io[6:0] !== 7'bz || dut.payload_oe !== 0)
+      $fatal(1, "slot pads not released before reconfiguration");
+    drive_straps = 1;
+    repeat (19) @(negedge clock);
     if (user_io[9:7] !== 3'bzzz) $fatal(1, "pads must release during reset");
+    drive_straps = 0;
     reset = 0;
     repeat (8) @(negedge clock);
   endtask
@@ -40,7 +46,8 @@ module FrameTechnologyTb;
     select_slot(1);
     if (user_io[9:7] !== 3'b111) $fatal(1, "9TSVT flip-flop / 9TLVT and 9THVT inverters");
     if (dut.payload_in[2:0] !== 3'b111) $fatal(1, "driven pad readback disabled");
-    if (dut.user_io_in[6:0] !== 1) $fatal(1, "selector input pads");
+    if (dut.design_id !== 1 || user_io[6:0] !== 7'b1zzzzzz || dut.payload_in[72] !== 1)
+      $fatal(1, "slot pad 6 did not switch to macro output 72");
     if (dut.design_clock[127] !== 0) $fatal(1, "unselected ICG is running");
     force_conflict = 1;
     #1; if (user_io[7] !== 1'bx) $fatal(1, "opposing pad drivers must resolve to X");
@@ -48,12 +55,12 @@ module FrameTechnologyTb;
     #1; if (user_io[7] !== 1'b1) $fatal(1, "pad did not recover from contention");
     data = 0;
     repeat (2) @(negedge clock);
-    if (user_io[9:7] !== 3'b110) $fatal(1, "sequential cell did not capture input");
+    if (user_io[9:6] !== 4'b1100 || dut.design_id !== 1) $fatal(1, "sequential cell did not capture input");
     select_slot(127);
-    if (user_io[9:7] !== 3'b110 || dut.design_clock[1] !== 0)
+    if (user_io[9:6] !== 4'b1100 || dut.design_id !== 127 || dut.design_clock[1] !== 0)
       $fatal(1, "slot switch / clock isolation");
     select_slot(64);
-    if (user_io[9:7] !== 3'bzzz || dut.payload_oe !== 0)
+    if (user_io[9:0] !== 10'bz || dut.payload_oe !== 0)
       $fatal(1, "empty slot must release pads");
     if (!gate_test_done) $fatal(1, "clock gate probe did not finish");
     $display("CX55 PAD / ICG / STANDARD CELL / NETLIST ASSEMBLY PASS");

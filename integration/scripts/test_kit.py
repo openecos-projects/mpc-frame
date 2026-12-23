@@ -43,11 +43,16 @@ def main():
             options = [f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}', f'REFERENCE_PLL={int(ref_pll)}']
             run([*make, *options, 'lint', 'integrate'], root, log / f'{label}-integrate.log', 360)
             lock = read_json(out / 'assembly.lock.json')
+            assert lock['interface'] == 'mpc73-v1'
             assert lock['pll'] == pll.COMMIT and all('clock' not in e for e in lock['slots'])
             assert len({e['artifact'] for e in lock['slots']}) == 1
             handoff = work / f'{label}-handoff'
             run([*make, *options, 'tapeout-export', f'TAPEOUT_OUTPUT={handoff}'],
                 root, log / f'{label}-export.log', 180)
+            metadata = read_json(handoff / 'tapeout.lock.json')
+            assert metadata['interface'] == lock['interface']
+            assert metadata['slot_reset_pins'] == [6, 0]
+            assert metadata['io_pad_by_bit'] == [(bit + 7) % 73 for bit in range(73)]
             simulate_pads(handoff, log, label, slot7=7 in slots, slot127=127 in slots,
                           reference=reference, ref_pll=ref_pll)
 
@@ -55,19 +60,24 @@ def main():
         rtl = kit / 'rtl/MacroTop.sv'
         text = rtl.read_text()
         assert text.count('io_in[2]') == 1
-        rtl.write_text(text.replace('io_in[2]', '~io_in[1]'))
-        bad = export_rtl(kit, *prepare(kit))
-        write_json(plan, {'reference': False, 'macros': [
-            {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (42, 127)]})
-        failure = log / 'expected-feedback.log'
-        try:
-            run([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={work / "bad"}',
-                 'REFERENCE_PLL=0'], root, failure, 180)
-        except MacroError:
-            if 'UNOPTFLAT' not in failure.read_text() or 'MacroIoLint.io_in[1]' not in failure.read_text():
-                raise
-        else:
-            raise AssertionError('same-pin combinational feedback escaped lint')
+        for bit, feedback in (
+            (1, text.replace('io_in[2]', '~io_in[1]')),
+            (72, text.replace("71'b0", "~io_in[72], 70'b0").replace("73'b11", "{1'b1, 72'b11}")),
+        ):
+            rtl.write_text(feedback)
+            bad = export_rtl(kit, *prepare(kit))
+            write_json(plan, {'reference': False, 'macros': [
+                {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (42, 127)]})
+            failure = log / f'expected-feedback-{bit}.log'
+            try:
+                run([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={work / "bad"}',
+                     'REFERENCE_PLL=0'], root, failure, 180)
+            except MacroError:
+                detail = failure.read_text()
+                if 'UNOPTFLAT' not in detail or f'MacroIoLint.io_in[{bit}]' not in detail:
+                    raise
+            else:
+                raise AssertionError(f'same-pin combinational feedback escaped lint on bit {bit}')
     print('KIT INTEGRATION PASS: single export, repeated slots, feedback rejection, user and shared PLL pads')
 
 

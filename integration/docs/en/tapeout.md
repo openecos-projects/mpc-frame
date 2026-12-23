@@ -4,6 +4,8 @@
 
 Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, Liberty, constraints and provenance. `tapeout.lock.json` records reset straps in `pll.reset_pins`, the constraint target in `pll.timing` and reference firmware frequency in `reference_hz`. The board selects the actual clock during reset.
 
+In `tapeout.lock.json`, `interface` is `mpc73-v1`, `slot_reset_pins` gives the reset slot range and `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for user bit `n`. All 73 user pads are bidirectional.
+
 FrameTop exposes `clock`, `reset` and `user_io[72:0]`. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
 ```sh
@@ -21,8 +23,8 @@ The models come from [ICsprout55 525ac377](https://github.com/openecos-projects/
 | Signal | Cell and configuration |
 | --- | --- |
 | clock | POSCXFR with E=1, XIN at the pin, XC driving the internal clock and XOUT open |
-| reset and user_io[6:0] | PDISDU with IE=1 and ST, PU, PD low |
-| user_io[72:7] | PDBSDU with the selected OE, IE=1 for readback, ST, PU, PD low and S2..S0=011 |
+| reset | PDISDU with IE=1 and ST, PU, PD low |
+| user_io[72:0] | PDBSDU with the selected OE, IE=1 for readback, ST, PU, PD low and S2..S0=011 |
 | Each occupied clock | CKGTX1_9TSVT with CK, E, Q for source, enable and gated clock, TE=0 |
 
 The default `ics55-9t-basic` dependency combines signal-only 9THVT, 9TLVT and 9TSVT models. The functional view removes specify timing checks and connects their delayed_* inputs to the corresponding pins at zero delay. Internally inverted signals remain intact. Only identical UDP definitions merge. Netlists must match the cell interfaces and any declared library hashes.

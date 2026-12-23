@@ -8,7 +8,7 @@
 
 - NPC core 0
 - UART16550 UART0
-- 两组 GPIO：32 位和 22 位
+- 两组 GPIO，分别引出 32 位和 29 位，见[运行时映射](../docs/cn/reference-design.md)
 - SPI Flash XIP 控制器及仿真模型
 - 单颗 8 MiB QSPI PSRAM 控制器及仿真模型
 - CPU 运行所需的 RCU、CLINT 和 PLIC

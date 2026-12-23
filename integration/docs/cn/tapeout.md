@@ -4,6 +4,8 @@
 
 交付包固定包含一颗[共享 PLL](pll.md) 的原始行为模型、显式黑盒、LEF、Liberty、时钟约束和来源记录。`tapeout.lock.json` 用 `pll.reset_pins` 记录配置引脚，用 `pll.timing` 记录约束目标，用 `reference_hz` 记录参考固件频率。实际时钟由板端在复位期间选择。
 
+`tapeout.lock.json` 的 `interface` 为 `mpc73-v1`。`slot_reset_pins` 记录复位选槽范围，`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。全部 73 根用户引脚均为双向。
+
 FrameTop 对外保留 `clock`、`reset` 和 `user_io[72:0]`。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
 ```sh
@@ -21,8 +23,8 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 | 信号 | 单元和设置 |
 | --- | --- |
 | clock | POSCXFR，E=1，XIN 接引脚，XC 驱动内部时钟，XOUT 悬空 |
-| reset 和 user_io[6:0] | PDISDU，IE=1，ST、PU、PD 均为 0 |
-| user_io[72:7] | PDBSDU，OE 由选中设计驱动，IE=1 支持读回，ST、PU、PD 均为 0，S2..S0=011 |
+| reset | PDISDU，IE=1，ST、PU、PD 均为 0 |
+| user_io[72:0] | PDBSDU，OE 由选中设计驱动，IE=1 支持读回，ST、PU、PD 均为 0，S2..S0=011 |
 | 已占用槽位时钟 | CKGTX1_9TSVT，CK、E、Q 分别为源时钟、使能、门控时钟，TE=0 |
 
 默认依赖 `ics55-9t-basic` 合并 9THVT、9TLVT 和 9TSVT 的非电源端口模型。功能视图删除 specify 时序检查，把原由检查驱动的 delayed_* 输入零延时接回对应引脚，保留内部反相信号。仅合并完全相同的 UDP 定义。已有网表必须引用正确的单元及端口，显式声明的库依赖也必须匹配摘要。

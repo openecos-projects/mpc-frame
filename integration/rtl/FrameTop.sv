@@ -10,7 +10,7 @@ module FrameTop (
   localparam int IO_WIDTH = 73;
   localparam int DESIGN_COUNT = 128;
   localparam int DESIGN_ID_WIDTH = 7;
-  localparam int PAYLOAD_WIDTH = IO_WIDTH - DESIGN_ID_WIDTH;
+  localparam int PAYLOAD_WIDTH = IO_WIDTH;
 
   wire frame_clock;
   wire frame_reset;
@@ -41,8 +41,6 @@ module FrameTop (
   wire [DESIGN_COUNT-1:0][PAYLOAD_WIDTH-1:0] designs_io_out;
   wire [DESIGN_COUNT-1:0][PAYLOAD_WIDTH-1:0] designs_io_oe;
 
-  assign payload_in = user_io_in[IO_WIDTH-1:DESIGN_ID_WIDTH];
-
   wire [DESIGN_COUNT-1:0] board_reset;
   wire board_valid;
   FrameDesignControl #(
@@ -61,7 +59,7 @@ module FrameTop (
   // Empty slots must not instantiate an ICG or load the source clock tree.
   `include "FrameMacroInstances.svh"
 
-  // The external drivers release [72:60] at reset deassertion. Keep
+  // The external drivers release [6:0] and [72:60] at reset deassertion. Keep
   // the mux select and the PLL programming frozen until the next reset.
   (* ASYNC_REG = "TRUE" *) logic [12:0] straps_meta, straps;
   always_ff @(posedge frame_clock) begin
@@ -160,28 +158,19 @@ module FrameTop (
     .io_out(payload_out), .io_oe(payload_oe)
   );
 
-`ifdef FRAME_CX55
+  // Payload 0..65 maps to pads 7..72. The seven slot-select pads
+  // become payload 66..72 after reset. Use one mapping in both views.
   for (genvar pad_index = 0; pad_index < IO_WIDTH; pad_index++) begin : g_frame_io
-    if (pad_index < DESIGN_ID_WIDTH) begin : g_select
-      FrameInputPad u_user_io_pad (.pad(user_io[pad_index]), .value(user_io_in[pad_index]));
-    end else begin : g_payload
-      FrameBidirectionalPad u_user_io_pad (
-        .pad(user_io[pad_index]), .value_in(user_io_in[pad_index]),
-        .value_out(payload_out[pad_index-DESIGN_ID_WIDTH]),
-        .enable(payload_oe[pad_index-DESIGN_ID_WIDTH])
-      );
-    end
-  end
+    localparam int BIT_INDEX = (pad_index + IO_WIDTH - DESIGN_ID_WIDTH) % IO_WIDTH;
+    assign payload_in[BIT_INDEX] = user_io_in[pad_index];
+`ifdef FRAME_CX55
+    FrameBidirectionalPad u_user_io_pad (
+      .pad(user_io[pad_index]), .value_in(user_io_in[pad_index]),
+      .value_out(payload_out[BIT_INDEX]), .enable(payload_oe[BIT_INDEX])
+    );
 `else
-  genvar payload_index;
-  generate
-    for (payload_index = DESIGN_ID_WIDTH; payload_index < IO_WIDTH; payload_index++) begin : g_payload_io
-      localparam int payload_bit = payload_index - DESIGN_ID_WIDTH;
-      assign user_io[payload_index] = payload_oe[payload_bit]
-        ? payload_out[payload_bit]
-        : 1'bz;
-    end
-  endgenerate
+    assign user_io[pad_index] = payload_oe[BIT_INDEX] ? payload_out[BIT_INDEX] : 1'bz;
 `endif
+  end
 
 endmodule

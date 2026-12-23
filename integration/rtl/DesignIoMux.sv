@@ -1,7 +1,7 @@
 // Select one design's payload IO. Unselected designs cannot drive the bus.
 
 module DesignIoMux #(
-  parameter int IO_WIDTH = 66,
+  parameter int IO_WIDTH = 73,
   parameter int DESIGN_COUNT = 128,
   parameter int DESIGN_ID_WIDTH = 7,
   parameter logic [DESIGN_COUNT-1:0] DESIGN_PRESENT = '1

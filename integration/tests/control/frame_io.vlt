@@ -2,3 +2,6 @@
 // Only the packed FrameTop harness gets this exception. MacroIoLint runs
 // separately on individual pads without any UNOPTFLAT exceptions.
 lint_off -rule UNOPTFLAT -file "*rtl-*.sv" -match "*__VdfgRegularize*"
+// With all 73 pads bidirectional, Verilator can name the packed top port
+// itself for the same cross-bit path (e.g. user_io[9] to user_io[8]).
+lint_off -rule UNOPTFLAT -file "*FrameTop.sv" -match "*Circular combinational logic: 'user_io'*"

@@ -16,15 +16,15 @@ CASES = {'single': [0], 'sparse': [0, 1, 63, 127], 'full': list(range(128))}
 def bench(slots, with_mask):
     mask = sum(1 << slot for slot in slots)
     params = f"#(.DESIGN_PRESENT(128'h{mask:032x})) " if with_mask else ""
-    width = 66 * len(slots)
+    width = 73 * len(slots)
     assignments = []
     for i in range(128):
         for name in ('data', 'oe'):
-            value = f'{name}_i[{slots.index(i)*66} +: 66]' if i in slots else "'0"
+            value = f'{name}_i[{slots.index(i)*73} +: 73]' if i in slots else "'0"
             assignments.append(f'  assign {name}[{i}] = {value};')
     return f"""module MuxBench(input wire budget_clock, enable, input wire [6:0] sel,
-    input wire [{width-1}:0] data_i, oe_i, output wire [65:0] data_o, oe_o);
-  wire [127:0][65:0] data, oe;
+    input wire [{width-1}:0] data_i, oe_i, output wire [72:0] data_o, oe_o);
+  wire [127:0][72:0] data, oe;
 {chr(10).join(assignments)}
   DesignIoMux {params}dut(enable, sel, data, oe, data_o, oe_o);
 endmodule

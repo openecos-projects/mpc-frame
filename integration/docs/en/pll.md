@@ -6,19 +6,20 @@
 
 ## User design
 
-Keep the `mpc66-v1` interface and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
+Use the [`mpc73-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
-Run `make check export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[65:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
+Run `make check export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[72:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
 ## Board procedure
 
 1. Supply a continuous 50 MHz clock. Follow the [reset protocol](design-control.md) and assert `reset` synchronously for at least 20 rising edges. Wait until the chip releases the pads before driving straps. The bench waits a board cycle. Account for actual IO disable time on hardware.
-2. Drive `user_io[6:0]` for the slot and `user_io[72:60]` as shown below. Hold all selection bits stable across at least the last two rising edges under reset with adequate setup and hold. Drive all zeros for direct operation. Avoid floating inputs.
+2. Drive `user_io[6:0]` for the slot and `user_io[72:60]` as shown below. Hold all selection bits stable across at least the last two rising edges under reset with adequate setup and hold. Set the 13 clock bits to zero for direct operation. Avoid floating inputs.
 3. Release reset synchronously and relinquish the strap drivers at deassertion. Switch to the user's IO protocol before its outputs enable. Permanent strong pulls can interfere with those outputs.
-4. All 66 payload bits are available at runtime. Changes on the pins cannot reselect the clock or slot. Repeat the whole reset sequence to change slot, retune or recover from a clock fault.
+4. All 73 payload bits are available at runtime. Changes on the pins cannot reselect the clock or slot. Repeat the whole reset sequence to change slot, retune or recover from a clock fault.
 
 | External pads | During reset | User bits during operation |
 | --- | --- | --- |
+| `user_io[6:0]` | `design_id[6:0]` | 72:66 |
 | `user_io[72]` | `pll_en` | 65 |
 | `user_io[71]` | `pll_bp` | 64 |
 | `user_io[70:63]` | `pll_n[7:0]` | 63:56 |

@@ -4,6 +4,8 @@
 
 Users connect, simulate, and export RTL. After the team backend completes each macro, the integration layer accepts signal netlists and generates FrameTop. Macro GDS, LEF, Lib, and other physical data remain in the team backend for top-level implementation, outside this framework.
 
+The macro contract is [`mpc73-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[72:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make check export` in the Kit before producing the netlist.
+
 Maintain one `integration/assembly.json` with netlist paths, optional RTL exports, and slots. See `integration/assembly.example.json`:
 
 ```json

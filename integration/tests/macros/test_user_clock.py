@@ -38,9 +38,9 @@ class UserClockTest(unittest.TestCase):
 
     def test_user_only_signal_netlist(self):
         (self.root / 'design.v').write_text("""module Chip(
-input wire clock, reset, input wire [65:0] io_in, output wire [65:0] io_out, io_oe);
+input wire clock, reset, input wire [72:0] io_in, output wire [72:0] io_out, io_oe);
 assign io_out = io_in;
-assign io_oe = 66'b0;
+assign io_oe = 73'b0;
 endmodule
 """)
         item = {'slot': 7, 'uid': 'a' * 32, 'cell': 'Chip', 'netlist': 'design.v'}

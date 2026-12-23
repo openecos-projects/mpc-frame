@@ -4,6 +4,8 @@
 
 `REFERENCE_PLL=1` prepares 100 MHz firmware and simulation stimulus for slot 0. The default is 50 MHz. Match the [shared PLL straps](pll.md) to the firmware when selecting slot 0 on hardware.
 
+The table lists runtime functions including 61 GPIOs. During reset, drive `user_io[6:0]` to select slot 0 and `user_io[72:60]` for the clock. Release both groups at deassertion. GPIO1[31:29] stay internal with inputs tied low. Repeat the [handoff](io-map.md) on every reset.
+
 `integration/reference/` contains the SoC reference design shipped with `mpc-frame`.
 
 ## Project boundary
@@ -20,7 +22,7 @@
 
   | IO | Function |
   | --- | --- |
-  | `user_io[6:0]` | Design ID |
+  | `user_io[6:0]` | GPIO1[28:22] |
   | `user_io[7]` | UART0 RX |
   | `user_io[8]` | UART0 TX |
   | `user_io[9]` | SPI Flash SCK |

@@ -25,7 +25,7 @@ module FrameIoContentionTb;
 
   always_comb begin
     payload_contention = |(
-      test_io_oe[IO_WIDTH-1:DESIGN_ID_WIDTH] & dut.payload_oe
+      {test_io_oe[6:0], test_io_oe[72:7]} & dut.payload_oe
     );
   end
 
@@ -35,7 +35,7 @@ module FrameIoContentionTb;
     test_io_out[DESIGN_ID_WIDTH-1:0] = 7'd2;
     repeat (20) @(posedge clock);
     @(negedge clock);
-    test_io_oe[72:60] = '0;
+    test_io_oe = '0;
     reset = 1'b0;
     repeat (4) @(posedge clock);
     #1ns;
@@ -57,6 +57,15 @@ module FrameIoContentionTb;
     #1ns;
     if (payload_contention)
       $fatal(1, "contention remained after the external driver released IO");
+
+    test_io_oe[6] = 1;
+    test_io_out[6] = dut.payload_out[72];
+    #1ns;
+    if (!payload_contention || dut.design_id !== 7'd2)
+      $fatal(1, "slot pad contention was not detected");
+    test_io_oe[6] = 0;
+    #1ns;
+    if (payload_contention) $fatal(1, "slot pad not released");
 
     $display("FRAME IO CONTENTION TEST PASS");
     $finish;

@@ -450,10 +450,10 @@ endmodule
                 module fifo''' + ports + '''
                   assign bus.data = a;
                 endmodule
-                module MacroTop(input wire clock, reset, input wire [65:0] io_in,
-                  output wire [65:0] io_out, io_oe);
+                module MacroTop(input wire clock, reset, input wire [72:0] io_in,
+                  output wire [72:0] io_out, io_oe);
                   channel bus(); fifo u_fifo(.bus(bus), .a(io_in[7:0]));
-                  assign io_out = {58'b0, bus.data}; assign io_oe = 66'hff;
+                  assign io_out = {65'b0, bus.data}; assign io_oe = 73'hff;
                 endmodule''')
                 package = export_rtl(self.user, *prepare(self.user))
                 plan = self.root / 'interface-assembly.json'

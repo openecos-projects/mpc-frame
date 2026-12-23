@@ -158,13 +158,13 @@ check-acceptance: check-image verilate
 	check_failure 1 1 +uart-stop-text=done; \
 	check_failure 1 1 +gpio-expect=0; \
 	check_failure 2 1 +gpio-expect=0 +gpio-expect-mask=0; \
-	check_failure 2 1 +gpio-expect=0 +gpio-expect-mask=0x40000000000001; \
+	check_failure 2 1 +gpio-expect=0 +gpio-expect-mask=0x2000000000000001; \
 	check_failure 2 1 +gpio-expect=1 +gpio-drive=1 +gpio-in=1; \
 	image="$(OBJ_DIR)/loop.bin"; printf '\x6f\x00\x00\x00' > "$$image"; \
 	check_failure 1 21 +gpio-expect=0; \
 	check_failure 1 21 +gpio-expect=0,0; \
 	check_failure 1 1000 +gpio-expect=0; \
-	check_failure 1 1000 +gpio-expect=0 +gpio-expect-mask=0x20000000000000; \
+	check_failure 1 1000 +gpio-expect=0 +gpio-expect-mask=0x1000000000000000; \
 	echo "REFERENCE ACCEPTANCE GUARDS PASS"
 
 sim: check-image verilate

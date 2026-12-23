@@ -4,6 +4,8 @@
 
 用户层完成接入、仿真和 RTL 导出；团队后端完成各宏后，集成层接收信号网表并生成 FrameTop。GDS、LEF、Lib 等数据由团队后端独立管理，在 FrameTop 的后端阶段使用，不流入本框架。
 
+宏边界采用 [`mpc73-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[72:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make check export`。
+
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
 ```json

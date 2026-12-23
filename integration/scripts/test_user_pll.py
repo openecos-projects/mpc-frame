@@ -20,20 +20,20 @@ def user_export(directory, log, top, uid, verilator):
         'tests': [{'name': 'pulse', 'top': 'PulseTb', 'sources': ['tb.sv']}],
     })
     (user / 'pulse.sv').write_text(f"""module {top} (
-    input wire clock, reset, input wire [65:0] io_in, output wire [65:0] io_out, io_oe);
+    input wire clock, reset, input wire [72:0] io_in, output wire [72:0] io_out, io_oe);
   logic pulse;
   always_ff @(posedge clock or posedge reset)
     if (reset) pulse <= 0;
     else pulse <= ~pulse;
-  assign io_out = {{{{13{{pulse}}}}, 51'b0, io_in[2], pulse}};
-  assign io_oe = reset ? '0 : {{13'h1fff, 51'b0, 2'b11}};
+  assign io_out = {{io_in[10:4], {{13{{pulse}}}}, 51'b0, io_in[2], pulse}};
+  assign io_oe = reset ? '0 : {{20'hfffff, 51'b0, 2'b11}};
 endmodule
 """)
     (user / 'tb.sv').write_text(f"""module PulseTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock, reset = 1;
-  logic [65:0] test_io_oe = 66'd4, io_in = 66'd4;
-  wire [65:0] io_out, io_oe;
+  logic [72:0] test_io_oe = 73'h7f4, io_in = 73'h7f4;
+  wire [72:0] io_out, io_oe;
   {top} dut(.*);
   initial clock = 0;
   always #10 clock = ~clock;
@@ -42,7 +42,7 @@ endmodule
     if ($time != 20 || io_oe !== 0) $fatal(1, "clock/reset");
     reset = 0;
     @(negedge clock);
-    if (io_out !== {{13'h1fff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
+    if (io_out !== {{20'hfffff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
     $finish;
   end
 endmodule
