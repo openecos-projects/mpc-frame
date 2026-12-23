@@ -2,7 +2,7 @@
 
 [中文说明](../cn/reference-design.md)
 
-The [optional PLL](pll.md) changes the clock of slot 0 only.
+`REFERENCE_PLL=1` sets slot 0 to 100 MHz. User slots choose the [shared PLL](pll.md) or the 50 MHz board clock independently.
 
 `integration/reference/` contains the SoC reference design shipped with `mpc-frame`.
 

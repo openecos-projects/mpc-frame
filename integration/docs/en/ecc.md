@@ -2,7 +2,7 @@
 
 [中文说明](../cn/ecc.md)
 
-The examples below use the direct configuration. For the [slot 0 PLL](pll.md), run `make ecc-drc REFERENCE_PLL=1 ECC_RUN=reference-pll`. Acceptance covers the filled DEF with the abstract macro and excludes GDS.
+The examples below use the board clock. `make ecc-drc ECC_RUN=user-pll` detects the [shared PLL](pll.md) from the user export. Add `REFERENCE_PLL=1` to clock slot 0 from it as well. PLL acceptance covers the filled DEF with an abstract macro and excludes GDS.
 
 The default [assembly](../../assembly.json) uses the slot 0 reference SoC with its clock gate, CDG pads and external memory interfaces. ECC reads the synthesis sources and process port declarations in the [CX55 handoff](tapeout.md). Simulation models and accelerated memory are excluded. RTL slots can synthesize with the frame. The runner rejects signal-only hard macros because their LEF, Liberty and GDS views are unbound.
 
@@ -49,7 +49,7 @@ ecc signoff check --workspace impl --plain
 
 ## Constraints and scope
 
-- The [timing inputs](../../backend/timing.toml) specify a 50 MHz board clock, input delays of 2 ns maximum and −0.1 ns minimum, output delays of 1 ns maximum and −0.1 ns minimum, and a 0.2 ns input transition. ECC supplies loads and clock uncertainty. No manually added reset or CDC exceptions apply. The handoff's separate 10 ns SDC template is unused here.
+- The [timing inputs](../../backend/timing.toml) specify a 50 MHz board clock, input delays of 2 ns maximum and −0.1 ns minimum, output delays of 1 ns maximum and −0.1 ns minimum, and a 0.2 ns input transition. ECC supplies loads and clock uncertainty. No manually added reset or CDC exceptions apply. A PLL adds a 10 ns CKOUT1 clock root. ECC uses its own constraints, independent of the handoff SDC.
 - The [physical configuration](../../backend/frame.toml) reserves 140 µm for the [IO ring](../../backend/io.json) with 16% target core utilization. The RTL clock gate remains explicit. Excluding additional CKGT mapping avoids automatic single-sink domains that fail CTS.
 - The mainline PFILL2 LEF spans 2 µm with POC on only 1 µm at one edge. The IO filler list uses PFILL1 for those gaps and keeps PVDDPOC and a separate POC net.
 - The default `ECC_OPT=diff_opt` runs ECC post-placement optimization, diff_sizing, CTS and legalization. In IO-cell mode, external ports lack separate routing shapes in the DEF. Post-CTS Sizer stops on the clock port with GRT-0042. This configuration omits `timing_optimization` and its setup, hold and electrical repairs. Reproduce the Sizer path with `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`.

@@ -2,7 +2,7 @@
 
 [English](../en/ecc.md)
 
-下文以默认直通组装为例。启用[槽位 0 PLL](pll.md)时用 `make ecc-drc REFERENCE_PLL=1 ECC_RUN=reference-pll`，验收到含抽象宏的填充 DEF，排除 GDS。
+下文以默认直通组装为例。用户导出请求[共享 PLL](pll.md) 时，`make ecc-drc ECC_RUN=user-pll` 自动读取时钟配置。`REFERENCE_PLL=1` 可额外为槽位 0 启用 PLL。含 PLL 的工程验收到使用抽象宏的填充 DEF，排除 GDS。
 
 默认的 [assembly.json](../../assembly.json) 启用槽位 0 的 reference SoC，包含实际时钟门、CDG IO 与外接存储器接口。ECC 直接读取 [CX55 交付](tapeout.md) 中的综合源文件和工艺单元端口声明。仿真模型和加速存储器不参与综合。使用信号网表视图的客户硬宏缺少完整的 LEF、Liberty 和 GDS 绑定，入口会拒绝这种配置。支持与框架一起综合的 RTL 视图。
 
@@ -49,7 +49,7 @@ ecc signoff check --workspace impl --plain
 
 ## 约束与范围
 
-- [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。交付包中独立的 10 ns SDC 模板不参与此流程。
+- [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。启用 PLL 时另加 10 ns 的 CKOUT1 时钟根。交付包的独立 SDC 不参与 ECC 流程。
 - [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 预留 140 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。
 - 主线 LEF 的 PFILL2 宽 2 µm，POC 只覆盖一侧的 1 µm。IO 填充列表改用 PFILL1 覆盖这类间隙，保留 PVDDPOC 和独立的 POC 网络。
 - 默认 `ECC_OPT=diff_opt` 使用 ECC 的布局后优化、diff_sizing、CTS 和合法化。IO 环模式下外部端口在 DEF 中缺少独立布线形状，CTS 后的 Sizer 在 clock 端口报 GRT-0042。该配置省略 `timing_optimization`，因此缺少该步骤的建立、保持和电气修复。要复现 Sizer 路径，使用 `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`。

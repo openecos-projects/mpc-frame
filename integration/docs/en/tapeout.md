@@ -2,7 +2,7 @@
 
 [中文说明](../cn/tapeout.md)
 
-The [optional PLL handoff](pll.md) adds the vendor model, explicit blackbox, LEF, Liberty, generated clocks and provenance.
+When any slot requests the [shared PLL](pll.md), the handoff adds one vendor model, an explicit blackbox, LEF, Liberty, generated clocks and provenance. `tapeout.lock.json` records each user clock in `slots[].clock` and all PLL slots in `pll.slots`. The `pll` field is absent in board-only assemblies.
 
 FrameTop exposes `clock`, `reset` and `user_io[72:0]`. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
@@ -51,4 +51,4 @@ The [ECC backend](ecc.md) uses board timing inputs. The following guidance appli
 
 Source `constraints/preserve_macros.tcl` after read/link and before compile. Check macro instances, LEF, Liberty and Verilog pin directions, drive settings and clock propagation. Protect package-to-pad nets, use real tie cells and check their fanout. The backend owns power, physical macro data, placement, routing and signoff.
 
-The SDC starts at 10 ns with 2 ns maximum input delay and 1 ns maximum output delay. Set `FRAME_CLOCK_PERIOD_NS`, `FRAME_INPUT_MAX_NS`, `FRAME_OUTPUT_MAX_NS`, `FRAME_IO_MIN_NS`, `FRAME_INPUT_TRANSITION_NS` and `FRAME_OUTPUT_LOAD_PF` for the board. Time rising-edge reset release against the actual gated clock. The template leaves reset, CDC and payload paths enabled. Independently reload the netlist, constraints and parasitics. Review RC units, unconstrained endpoints, setup, hold, IO/OE and electrical limits. [Mux PPA](mux-ppa.md) covers only the local combinational block.
+The board-only SDC template starts at 10 ns. The PLL handoff sets 20 ns on the board clock, 40 ns on REFCLK and 10 ns on CKOUT1. Maximum IO delays are 2 ns for inputs and 1 ns for outputs. Set `FRAME_CLOCK_PERIOD_NS`, `FRAME_INPUT_MAX_NS`, `FRAME_OUTPUT_MAX_NS`, `FRAME_IO_MIN_NS`, `FRAME_INPUT_TRANSITION_NS` and `FRAME_OUTPUT_LOAD_PF` for the board. Time rising-edge reset release against the actual gated clock. The template leaves reset, CDC and payload paths enabled. Independently reload the netlist, constraints and parasitics. Review RC units, unconstrained endpoints, setup, hold, IO/OE and electrical limits. [Mux PPA](mux-ppa.md) covers only the local combinational block.

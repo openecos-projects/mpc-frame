@@ -2,7 +2,7 @@
 
 [English](../en/tapeout.md)
 
-[可选 PLL 交付](pll.md)增加官方行为模型、显式黑盒、LEF、Liberty、派生时钟约束和来源记录。
+任一槽位请求[共享 PLL](pll.md) 时，交付包增加一份官方行为模型、显式黑盒、LEF、Liberty、派生时钟约束和来源记录。`tapeout.lock.json` 的 `slots[].clock` 记录用户时钟，`pll.slots` 列出所有 PLL 槽位，未启用 PLL 时省略 `pll`。
 
 FrameTop 对外保留 `clock`、`reset` 和 `user_io[72:0]`。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
@@ -51,4 +51,4 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 
 后端在 read/link 后、compile 前运行 `constraints/preserve_macros.tcl`。核对硬宏实例、LEF、Liberty、Verilog 端口方向、IO 驱动档位和时钟传播。保护封装到 pad 的外部网络，常量用 tie 单元实现并检查扇出。供电、宏物理视图、布局布线和签核由后端管理。
 
-SDC 初始周期 10 ns，最大输入和输出延迟分别为 2 ns 和 1 ns。按板级要求设置 `FRAME_CLOCK_PERIOD_NS`、`FRAME_INPUT_MAX_NS`、`FRAME_OUTPUT_MAX_NS`、`FRAME_IO_MIN_NS`、`FRAME_INPUT_TRANSITION_NS` 和 `FRAME_OUTPUT_LOAD_PF`。复位释放从上升沿控制逻辑发射，需按实际门控时钟检查。模板不自动切断复位、CDC 或载荷路径。独立重载网表、约束和寄生参数，核对 RC 单位、未约束端点、建立与保持、IO/OE 和电气限制。[复用器 PPA](mux-ppa.md) 只评估局部组合逻辑。
+直通交付的 SDC 模板初始周期为 10 ns。PLL 交付指定板钟 20 ns、参考输入 40 ns 和输出 10 ns。最大输入和输出延迟分别为 2 ns 和 1 ns。按板级要求设置 `FRAME_CLOCK_PERIOD_NS`、`FRAME_INPUT_MAX_NS`、`FRAME_OUTPUT_MAX_NS`、`FRAME_IO_MIN_NS`、`FRAME_INPUT_TRANSITION_NS` 和 `FRAME_OUTPUT_LOAD_PF`。复位释放从上升沿控制逻辑发射，需按实际门控时钟检查。模板不自动切断复位、CDC 或载荷路径。独立重载网表、约束和寄生参数，核对 RC 单位、未约束端点、建立与保持、IO/OE 和电气限制。[复用器 PPA](mux-ppa.md) 只评估局部组合逻辑。

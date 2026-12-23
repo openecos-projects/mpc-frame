@@ -13,7 +13,7 @@
 | 两用户同名模块、稀疏槽位、全部 127 用户槽位 | macro-e2e-test |
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
-| [槽位 0 PLL、启动与失钟隔离、两种频率的混合组装](pll.md) | pll-test、regression REFERENCE_PLL=1 |
+| [用户 PLL、重复实例、无参考设计、混合时钟和失钟隔离](pll.md) | user-pll-test、pll-test、regression |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |
 | [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [独立复用器五角评估](mux-ppa.md) | mux-ppa |

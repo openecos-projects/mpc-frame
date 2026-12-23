@@ -16,7 +16,7 @@ make tapeout-export
 
 After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
 
-Slot 0 defaults to the 50 MHz board clock. For the [optional PLL](integration/docs/en/pll.md), run `make pll-setup` followed by `make regression REFERENCE_PLL=1`. User slots stay at 50 MHz.
+Each user slot can request the shared 100 MHz [PLL](integration/docs/en/pll.md) with `"clock": {"source": "pll"}` in `macro.json`. The existing `clock` port defaults to the 50 MHz board clock. For assemblies using the PLL, run `make pll-setup` before `make regression`. `REFERENCE_PLL=1` controls only slot 0.
 
 ```text
 integration/
