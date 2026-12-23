@@ -7,7 +7,7 @@
 | 验证范围 | 验收入口 |
 | --- | --- |
 | 固定五端口、名称隔离、参数限制、UTF-8 与库路径稳定性 | manifest-test |
-| 公共工具导出的 RTL 包与集成层兼容性 | macro-e2e-test |
+| 公共工具导出的 RTL 包与集成层兼容性 | macro-e2e-test, kit-test |
 | 网表独立测试、单配置接入、输入校验失败保留生成物 | manifest-test、macro-e2e-test |
 | 原 RTL 可选复用、无测试时明确仅结构检查 | manifest-test、integrate |
 | 两用户同名模块、稀疏槽位、全部 127 用户槽位 | macro-e2e-test |
@@ -15,7 +15,7 @@
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
 | [用户 PLL、重复实例、无参考设计、混合时钟和失钟隔离](pll.md) | user-pll-test、pll-test、regression |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |
-| [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
+| [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-audit, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [独立复用器五角评估](mux-ppa.md) | mux-ppa |
 | 开发者双语文档、提交内容检查 | docs-check、source-tree-check |
 

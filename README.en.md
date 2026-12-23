@@ -12,7 +12,7 @@ make integrate
 make tapeout-export
 ```
 
-`make setup` installs the public mpc-macro Python package at a pinned commit and this repository's dependencies. Set `MACRO_TOOLS` to a local User Kit path for joint validation. Integration code does not depend on a neighboring checkout's location.
+`make setup` installs the pinned Git commit from an adjacent `../mpc-user-kit` clone containing that commit or from GitHub. Set `MACRO_TOOLS` explicitly to test a local working tree. Follow the [release checks](integration/docs/en/maintainer-release.md) to verify GitHub installation separately.
 
 After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
 

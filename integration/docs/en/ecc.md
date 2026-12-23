@@ -18,11 +18,14 @@ The default [assembly](../../assembly.json) uses the slot 0 reference SoC with i
 ```sh
 make ecc-drc ECC_RUN=chip-drc
 make ecc-status ECC_RUN=chip-drc
+make ecc-audit ECC_RUN=chip-drc
 ```
 
 `make ecc-drc` creates an independent project named `reference-drc` by default. Pass `ASSEMBLY` and `LIBRARIES` as needed. ECC runs from synthesis through the built-in DRC on the filled DEF. After an interruption, `make ecc-resume ECC_RUN=chip-drc` continues the same range. Specify the original run name for status and resume. Use a new name after input changes. This range ends at DRC and omits the subsequent signoff commands.
 
-On success, `build/ecc/chip-drc/drc-summary.json` records the checked layout, violation count, merged GDS and input hashes. The flow requires connected active nets and zero routing violations within and between nets. It checks that DRC used the current filler output and requires zero violations, an empty detail report and a passing `quality.drc.clean` gate. It separately verifies the GDS merge has no missing definitions and checks the file SHA-256. Any failed check returns a nonzero exit code. Use `impl/home/flow.json` to find each step directory and its original logs.
+ECC runs through filler first. The wrapper records the filler attempt and hashes of its DEF and Verilog in `drc-inputs.json` before ECC continues to LVS and DRC. Resume checks these inputs. Start a fresh run if checks already ran without a capture. Acceptance requires active net connectivity, zero routing violations, matching entity counts and no signal, VDD or VSS opens or shorts. It checks both input requests, attempt IDs, detailed reports and the `quality.lvs.clean` and `quality.drc.clean` gates. Direct builds also check GDS merge integrity. See [PLL coverage](pll.md) for the abstract macro.
+
+On success `build/ecc/chip-drc/drc-summary.json` records the evidence with `input_binding=precheck`. Run `make ecc-audit` for read-only verification. For archived DEF checks, set `ECC_ARCHIVED_SUMMARY` to a trusted existing summary. Set `ECC_WORKSPACE` for a direct fork of impl. These audits use `archived_def` and can check the historical DEF hash and surviving reports. They cannot establish a pre-check netlist digest retroactively.
 
 Zero violations covers only the rules ECC applied to the filled DEF. The GDS merge check verifies file integrity. This result excludes independent GDS rule checks, density, antenna checks, post-route STA, EMIR and foundry signoff.
 

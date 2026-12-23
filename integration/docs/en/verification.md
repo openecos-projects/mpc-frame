@@ -7,7 +7,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Coverage | Acceptance entry |
 | --- | --- |
 | Five-port boundary, namespace isolation, parameter checks, UTF-8 and stable library paths | manifest-test |
-| Public RTL export compatibility with integration | macro-e2e-test |
+| Public RTL export compatibility with integration | macro-e2e-test, kit-test |
 | Optional netlist tests, one input plan, generated output preserved on invalid inputs | manifest-test, macro-e2e-test |
 | Optional RTL reuse and explicit structural-only results without tests | manifest-test, integrate |
 | Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
@@ -15,7 +15,7 @@ Users connect MacroTop, simulate, export RTL, and submit it to the team's backen
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | [User PLL, repeated instances, user-only and mixed clocks, clock loss](pll.md) | user-pll-test, pll-test, regression |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
-| [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
+| [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-audit, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [Five-corner selector evaluation](mux-ppa.md) | mux-ppa |
 | Developer bilingual documentation and source index | docs-check, source-tree-check |
 

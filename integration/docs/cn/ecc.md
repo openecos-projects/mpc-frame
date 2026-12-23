@@ -18,11 +18,14 @@
 ```sh
 make ecc-drc ECC_RUN=chip-drc
 make ecc-status ECC_RUN=chip-drc
+make ecc-audit ECC_RUN=chip-drc
 ```
 
 `make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
 
-成功时，`build/ecc/chip-drc/drc-summary.json` 记录检查对象、违规数、合并的 GDS 和输入摘要。先检查所有活动网络连通、网内与网间布线违规数为零，再核对 DRC 的输入来自当前填充步骤，要求 ECC 报告零违规、明细为空且 `quality.drc.clean` 通过。另行检查 GDS 合并没有缺失定义并核对 SHA-256。任一检查失败时命令返回非零，可在 `impl/home/flow.json` 查阅步骤目录和原始日志。
+ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。直通工程另核对 GDS 合并完整性。PLL 范围见 [PLL 文档](pll.md)。
+
+成功后 `build/ecc/chip-drc/drc-summary.json` 记录证据和 `input_binding=precheck`。`make ecc-audit` 只读复核。复查已归档的 DEF 可指定 `ECC_ARCHIVED_SUMMARY` 指向可信的既有摘要，直接从 impl 派生的工作区另指定 `ECC_WORKSPACE`。这种复核标记为 `archived_def`，只能确认历史 DEF 摘要和现存报告，无法补证检查前的网表摘要。
 
 零违规只覆盖 ECC 针对填充后 DEF 执行的规则。GDS 合并检查只验证文件完整性。此结果不包含独立 GDS 规则检查、密度、天线、布线后 STA、EMIR 或代工厂签核。
 

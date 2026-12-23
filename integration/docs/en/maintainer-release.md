@@ -1,24 +1,34 @@
-# Repository Maintenance and Publication
+# Repository maintenance and release
 
 [中文说明](../cn/maintainer-release.md)
 
-`mpc-frame` and `mpc-user-kit` are both public repositories with separate source trees and histories. `mpc-frame` serves developers: it receives macro netlists, integrates FrameTop, and exports the top-level handoff. `mpc-user-kit` is the user source entry point, containing the design template, validation and export tools, user tests, and bilingual user documentation. The split separates ownership; it is not an access-control boundary.
+[mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit) maintains the template, tools, tests and [user documentation](https://openecos-projects.github.io/mpc-user-kit/). Frame maintains import, top-level assembly, the reference design and ECC integration. Both repositories are public. The shared contract lives in the Kit's `src/mpc_macro`.
 
-Develop the User Kit template, tools, tests, and user documentation directly on `main` in [mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit). Its CI validates the source and template workflow. Documentation Pages deploys changes merged to `main` to the [user documentation site](https://openecos-projects.github.io/mpc-user-kit/). `mpc-frame` runs only source checks, integration regression, and reference regression. Its old Pages site is unpublished and will not republish user docs.
+## Joint development
 
-The shared macro package contract has one implementation in User Kit's `src/mpc_macro`. `MACRO_TOOLS` in `integration/mk/common.mk` pins a validated User Kit commit so updates cannot silently affect integration. After changing shared tools, validate and push User Kit first, then update that pinned commit, run the full integration regression in `mpc-frame`, and submit the change:
+`KIT_COMMIT` in [common.mk](../../mk/common.mk) pins a full SHA. `make setup` installs that Git commit from `../mpc-user-kit` if available, otherwise from GitHub. Use `make setup MACRO_TOOLS=../mpc-user-kit` explicitly to test uncommitted changes. `make kit-test` always extracts the pinned template.
+
+## Release checks
+
+1. Validate the Kit and make the commit available on a candidate branch or tag. Pin the final SHA in Frame. Update the pin when adopting a different template for joint tests.
+2. Run the following in a clean Frame clone. Select GitHub explicitly to exclude local repositories. Verify CI results for both candidate commits.
+3. Test a plain RTL archive without clock metadata, a board design and a PLL design. Format 3 board exports omit `clock` and resolve to 50 MHz. PLL exports must declare 100 MHz. Upgrade importers that reject PLL exports. Check process dependencies separately and remap and validate netlists targeting other libraries.
+4. Upgrade all receiving installations before switching the default Kit export and Pages. To roll back, stop new exports first and keep a compatible importer available until outstanding archives have been processed.
 
 ```sh
-# In mpc-frame; on GPU hosts, use a local User Kit checkout to avoid fetching over GitHub HTTPS
-make setup MACRO_TOOLS=../mpc-user-kit
-make docs-check manifest-test
+unset MACRO_TOOLS
+export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
+make setup
+make source-tree-check docs-check manifest-test
+make pll-setup
+make technology-test pll-test kit-test
 make regression
-make technology-test
-git add -A
-make source-tree-check
-git diff --cached --check
+make reference-test REFERENCE_PLL=1
+git diff --check
 ```
 
-User Kit-only template or documentation changes do not require an `mpc-frame` update. Integration-only changes do not trigger or publish User Kit documentation. Push changes to the corresponding repository's `main` and confirm its CI passes. Only the User Kit repository has a user-documentation Pages workflow.
+Repeat [ECC checks](ecc.md) for changed hardware inputs. Retain commit IDs, assembly, tool and process inputs, complete results and failed attempts. Distinguish the board and abstract PLL scopes.
 
-The old `release/user-kit` branch and the main repository's Pages publication entry point have been removed. The main repository keeps the developer README and integration docs; user onboarding is maintained on the separate User Kit documentation site. No cross-repository publication token or source mirroring is used.
+## Distribution
+
+Review source permissions and provenance before release. Preserve third-party notices and document the project's licensing terms. `make pll-setup` fetches pinned views. The upstream [PLL license](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L7) is pending. Exclude installed tools, download caches, user archives, ECC workspaces and [generated handoffs](tapeout.md) containing models from public releases. Simulation, built-in DRC and merge integrity checks do not establish foundry signoff.

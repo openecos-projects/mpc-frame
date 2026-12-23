@@ -2,23 +2,33 @@
 
 [English](../en/maintainer-release.md)
 
-`mpc-frame` 和 `mpc-user-kit` 都是 Public 仓库，各自维护独立源码和历史。`mpc-frame` 面向开发者，负责接收宏网表、集成 FrameTop 和导出顶层交付；`mpc-user-kit` 是用户的源码入口，包含设计模板、验证与导出工具、用户测试及双语用户文档。仓库拆分用于区分维护职责，不是访问控制边界。
+[mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit) 维护模板、宏工具、测试和[双语用户文档](https://openecos-projects.github.io/mpc-user-kit/)。`mpc-frame` 维护接收、FrameTop 组装、参考设计及 ECC 入口。两者均为公开仓库。共享包契约由 Kit 的 `src/mpc_macro` 实现。
 
-User Kit 的模板、工具、测试和用户文档直接在 [mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit) 的 `main` 开发。其 CI 验证源码和模板流程，Documentation Pages 在文档变更合入 `main` 后部署到[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。`mpc-frame` 只运行源码检查、集成回归和 reference 回归；其旧 Pages 站点已下线，不会重新发布用户文档。
+## 联合开发
 
-两个仓库共用的宏包契约只在 User Kit 的 `src/mpc_macro` 实现。`integration/mk/common.mk` 中的 `MACRO_TOOLS` 固定到已验证的 User Kit 提交，避免 User Kit 更新未经验证就影响集成。修改共用工具后，先验证并推送 User Kit，再更新该固定提交，在 `mpc-frame` 运行完整回归并提交：
+[common.mk](../../mk/common.mk) 的 `KIT_COMMIT` 指定完整 SHA。`make setup` 查找含该提交的 `../mpc-user-kit`，从其 Git 历史安装固定版本。找不到时从 GitHub 获取同一提交。显式使用 `make setup MACRO_TOOLS=../mpc-user-kit` 可试验未提交代码。`make kit-test` 始终从固定提交提取模板。
+
+## 发布检查
+
+1. 先验证 Kit，在非默认分支或候选标签保留可下载的提交。确认 Frame 引用最终 SHA。需要更新锁定的模板测试时也要更新该引用。
+2. 在干净的 Frame 克隆运行以下命令。显式指定 GitHub，确认没有借用同机仓库。核对两个候选提交对应的 CI。
+3. 分别试交无时钟声明的 RTL、板钟和 PLL 包。格式 3 的板钟包省略 `clock`，按 50 MHz 解析。PLL 包必须显式声明 100 MHz。旧接收端拒收 PLL 包时，先升级接收端。工艺依赖另行核查，旧库网表需重新映射和验证。
+4. 升级全部接收端后，再切换 Kit 默认导出和 Pages。回退时先暂停新包导出，保留能接收已提交包的接收端直至处理完成。
 
 ```sh
-# 在 mpc-frame；GPU 工作站可用本地 User Kit checkout 避免 GitHub HTTPS 依赖下载
-make setup MACRO_TOOLS=../mpc-user-kit
-make docs-check manifest-test
+unset MACRO_TOOLS
+export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
+make setup
+make source-tree-check docs-check manifest-test
+make pll-setup
+make technology-test pll-test kit-test
 make regression
-make technology-test
-git add -A
-make source-tree-check
-git diff --cached --check
+make reference-test REFERENCE_PLL=1
+git diff --check
 ```
 
-只改 User Kit 用户文档或模板时，不需要更新 `mpc-frame`。只改集成层时，不需要触发或发布 User Kit 文档。新代码分别推送到对应仓库的 `main`，并确认各自 CI 通过；只有 User Kit 仓库拥有用户文档 Pages 工作流。
+硬件输入变更还需运行 [ECC 检查](ecc.md)。保留具体 SHA、组装、工具与工艺输入、完整报告和失败记录。板钟和抽象 PLL 的验收范围不同。
 
-旧的 `release/user-kit` 分支和主仓库 Pages 发布入口已移除。主仓库保留开发者 README 与集成文档；用户接入说明统一维护在独立 User Kit 文档站。无需配置跨仓库发布 token，也不再同步或镜像两个仓库的源码。
+## 分发范围
+
+仅发布核对过许可和来源的源码。保留第三方原始声明，明确项目自身的许可条件。`make pll-setup` 按固定版本下载视图。上游 [PLL 许可](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L7)待定。公开分发排除本地工具、下载缓存、用户包、ECC 工作区及包含模型的[生成交付目录](tapeout.md)。不要将仿真、内置 DRC 或合并完整性表述为代工厂签核。
