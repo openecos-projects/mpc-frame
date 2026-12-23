@@ -41,6 +41,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends iverilog
           make technology-test
+          make pll-setup
+          make pll-test kit-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:
@@ -63,6 +65,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends binutils-riscv64-unknown-elf gcc-riscv64-unknown-elf
           bash scripts/ci/install_verilator.sh
       - run: make reference-test
+      - run: make pll-setup && make reference-test REFERENCE_PLL=1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:
