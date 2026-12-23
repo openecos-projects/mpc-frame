@@ -26,8 +26,8 @@ help:
 setup:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --force-reinstall -r requirements.txt "$(MACRO_TOOLS)"
-integrate:
-	$(INTEGRATE) integrate $(PLL_OPTION) --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT) --verilator "$(VERILATOR)"
+integrate lint:
+	$(INTEGRATE) integrate $(if $(filter lint,$@),--lint-only) $(PLL_OPTION) --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT) --verilator "$(VERILATOR)"
 macro-test:
 	@test -n "$(ARTIFACT)" || (echo 'ARTIFACT is required'; exit 2)
 	$(INTEGRATE) test "$(ARTIFACT)" --verilator "$(VERILATOR)"
@@ -35,8 +35,6 @@ assemble:
 	$(INTEGRATE) generate $(PLL_OPTION) --assembly $(ASSEMBLY) --output $(ASSEMBLY_OUTPUT)
 assembly-test:
 	$(INTEGRATE) test-assembly --assembly $(ASSEMBLY) --verilator "$(VERILATOR)"
-lint: assemble
-	$(VERILATOR) --lint-only --timing --timescale 1ns/1ps --Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-DECLFILENAME $(if $(shell grep -l FRAME_HAS_PLL $(ASSEMBLY_OUTPUT)/simulation.f),--sched-zero-delay $(VERILATOR_PROCASSINIT_FLAG) $(REFERENCE_SIM_DIR)/pll.vlt) --top-module FrameTop -F $(ASSEMBLY_OUTPUT)/simulation.f
 manifest-test:
 	$(PYTHON) -m unittest discover -s integration/tests/macros -p 'test_*.py'
 macro-e2e-test:
@@ -124,3 +122,7 @@ pll-test: pll-verify user-pll-test
 		integration/rtl/FrameClockGate.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v"
 	$(VVP) build/pll/control.vvp
 	$(PYTHON) integration/scripts/test_pll.py --verilator "$(VERILATOR)"
+
+.PHONY: kit-test
+kit-test: pll-verify
+	$(PYTHON) integration/scripts/test_kit.py --repo "$(KIT_REPO)" --commit "$(KIT_COMMIT)" --verilator "$(VERILATOR)"

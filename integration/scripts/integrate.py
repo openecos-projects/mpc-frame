@@ -431,14 +431,27 @@ def verify_assembly_tests(root: Path, manifest: Path, available: dict, verilator
 
 
 def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int,
-              *, reference_pll=False) -> None:
+              *, reference_pll=False, lint_only=False) -> None:
     resolved = generate(root, manifest, output, available, reference_pll=reference_pll)
-    run([verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
-         '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME',
-         *(['--sched-zero-delay', '-Wno-PROCASSINIT', str(root / 'integration/reference/dv/verilator/pll.vlt')]
-           if pll_slots(*resolved[:2], reference_pll) else []),
-         '--top-module', 'FrameTop', '-F', str(output.resolve() / 'simulation.f')],
+    output = output.resolve()
+    support = Path(__file__).resolve().parents[1]
+    controls = support / 'tests/control'
+    common = [verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
+              '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME']
+    if pll_slots(*resolved[:2], reference_pll):
+        common += ['--sched-zero-delay', '-Wno-PROCASSINIT', str(support / 'reference/dv/verilator/pll.vlt')]
+    files = ['-F', str(output / 'simulation.f')]
+    # A packed bidirectional bus can look cyclic even when the input and
+    # output pins are disjoint. Check the unsuppressed bit-level path once
+    # per distinct RTL cell before allowing the packed-harness exception.
+    cells = {e['uid']: e['cell'] for e in resolved[1] if e['view'] == 'rtl'}
+    for uid, cell in cells.items():
+        run([*common, '--top-module', 'MacroIoLint', f'-DFRAME_LINT_DUT={cell}',
+             *files, str(controls / 'MacroIoLint.sv')], root, output / f'io-{uid}.log', timeout)
+    run([*common, str(controls / 'frame_io.vlt'), '--top-module', 'FrameTop', *files],
         root, output / 'lint.log', timeout)
+    if lint_only:
+        return
     verify_assembly_tests(root, manifest, available, verilator, timeout, resolved=resolved)
     print(f'INTEGRATION PASS: {output}')
 
@@ -453,6 +466,7 @@ def main() -> int:
     gen.add_argument("--assembly", type=Path)
     gen.add_argument("--output", type=Path)
     combined = sub.add_parser("integrate")
+    combined.add_argument("--lint-only", action="store_true")
     combined.add_argument("--reference-pll", action="store_true")
     combined.add_argument("--assembly", type=Path)
     combined.add_argument("--output", type=Path)
@@ -479,7 +493,7 @@ def main() -> int:
             if args.command == "integrate":
                 integrate(root, args.assembly or root / "integration/assembly.json",
                           args.output or root / "build/assembly", available, args.verilator, args.timeout,
-                          reference_pll=args.reference_pll)
+                          reference_pll=args.reference_pll, lint_only=args.lint_only)
             elif args.command == "test":
                 verify_tests(root, args.artifact, available, args.verilator, args.timeout)
             else:

@@ -2,5 +2,3 @@
 lint_off -rule EOFNEWLINE -file "*PLL_TOP.behavioral.v"
 lint_off -rule PINCONNECTEMPTY -file "*FrameTop.sv"
 lint_off -rule SYNCASYNCNET -file "*FramePllControl.sv"
-// Resolved IO reads and drives share a packed vector in the frame harness.
-lint_off -rule UNOPTFLAT -file "*rtl-*.sv" -match "*__VdfgRegularize*"

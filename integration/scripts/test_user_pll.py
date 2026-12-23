@@ -53,6 +53,18 @@ endmodule
     return str(archive.relative_to(directory))
 
 
+def simulate_pads(handoff, log, label, *, board=False, peer=False, reference=False, ref_pll=False):
+    root = pll.ROOT
+    params = dict(HAS_BOARD=board, HAS_PEER=peer, HAS_REFERENCE=reference, REF_PLL=ref_pll)
+    binary = log / f'{label}.vvp'
+    run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
+         *(f'-PUserPllTb.{k}={int(v)}' for k, v in params.items()), '-o', str(binary),
+         '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
+        handoff, log / f'{label}-compile.log', 180)
+    run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 90)
+    assert 'USER PLL PASS' in (log / f'{label}.log').read_text()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verilator', default='verilator')
@@ -89,14 +101,7 @@ def main():
                 assert expected in (handoff / 'reference/generated/soc_pkg.sv').read_text()
             assert (handoff / 'simulation.f').read_text().count('PLL_TOP.behavioral.v') == 1
             assert (handoff / 'synthesis.f').read_text().count('checks/PLL_TOP.sv') == 1
-            params = dict(HAS_BOARD=board, HAS_PEER=peer, HAS_REFERENCE=reference, REF_PLL=ref_pll)
-            binary = log / f'{label}.vvp'
-            run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
-                 *(f'-PUserPllTb.{k}={int(v)}' for k, v in params.items()), '-o', str(binary),
-                 '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
-                handoff, log / f'{label}-compile.log', 180)
-            run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 90)
-            assert 'USER PLL PASS' in (log / f'{label}.log').read_text()
+            simulate_pads(handoff, log, label, board=board, peer=peer, reference=reference, ref_pll=ref_pll)
     print('USER PLL PASS: standalone, repeated user, mixed and shared reference clocks')
 
 

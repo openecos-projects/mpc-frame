@@ -1,0 +1,4 @@
+`verilator_config
+// Only the packed FrameTop harness gets this exception. MacroIoLint runs
+// separately on individual pads without any UNOPTFLAT exceptions.
+lint_off -rule UNOPTFLAT -file "*rtl-*.sv" -match "*__VdfgRegularize*"
