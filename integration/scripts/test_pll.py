@@ -33,7 +33,8 @@ def main():
         write_json(manifest, {'reference': True, 'macros': [
             {'slot': 7, 'rtl_export': str(archive.relative_to(path))}]})
         original = export(root, manifest, path / 'original',
-                          libraries(root, root / 'integration/libraries.json'), reference_pll=True)
+                          libraries(root, root / 'integration/libraries.json'), reference_pll=True,
+                          verilator=args.verilator)
         pkg = original.rename(path / 'relocated')
         pll.verify(pkg / 'pll')
         lock = read_json(pkg / 'tapeout.lock.json')

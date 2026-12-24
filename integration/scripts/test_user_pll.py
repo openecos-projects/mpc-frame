@@ -97,7 +97,8 @@ def main():
                 slots.append({'slot': 127, 'rtl_export': pulse})
             plan = directory / 'assembly.json'
             write_json(plan, {'reference': reference, 'macros': slots})
-            handoff = export(root, plan, directory / label, available, reference_pll=ref_pll)
+            handoff = export(root, plan, directory / label, available, reference_pll=ref_pll,
+                             verilator=args.verilator)
             lock = read_json(handoff / 'tapeout.lock.json')
             assert lock['pll']['reset_pins']['pll_en'] == 72
             assert lock['reference_hz'] == ((100000000 if ref_pll else 50000000) if reference else None)

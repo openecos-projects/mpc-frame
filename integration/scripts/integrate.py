@@ -7,6 +7,7 @@ import fcntl
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -31,6 +32,9 @@ class LibrarySet(dict):
 
 
 def libraries(root: Path, config: Path) -> LibrarySet:
+    if INTERFACE != "mpc73-v1" or ARTIFACT_FORMAT != 3:
+        raise MacroError(f"installed User Kit provides {INTERFACE} format {ARTIFACT_FORMAT}, "
+                         "expected mpc73-v1 format 3. Run make setup to install the pinned Kit.")
     raw = read_json(config)
     fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
     if not isinstance(raw["libraries"], list):
@@ -137,9 +141,7 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
     return meta
 
 
-def assembly(root: Path, manifest: Path, available: dict) -> tuple[dict, list, dict]:
-    """Resolve the one human-owned assembly plan without ever rewriting it."""
-    manifest = manifest.resolve()
+def read_plan(manifest: Path) -> dict:
     config = read_json(manifest)
     fields(config, {"format", "reference", "macros"}, {"macros"}, "assembly")
     config.setdefault("format", 1)
@@ -147,30 +149,93 @@ def assembly(root: Path, manifest: Path, available: dict) -> tuple[dict, list, d
     if (type(config["format"]) is not int or config["format"] != 1
             or type(config["reference"]) is not bool or not isinstance(config["macros"], list)):
         raise MacroError("invalid assembly format, reference or macros")
-    slots = set()
-    for entry in config["macros"]:
-        if (not isinstance(entry, dict) or type(entry.get("slot")) is not int
-                or not 1 <= entry["slot"] <= 127 or entry["slot"] in slots):
-            raise MacroError("assembly slots must be unique integers in 1..127")
-        if entry.get("view", "netlist" if "netlist" in entry else "rtl") not in ("rtl", "netlist"):
-            raise MacroError("assembly view must be rtl or netlist")
-        slots.add(entry["slot"])
+    return config
+
+
+def slot_view(entry: dict) -> tuple[int, str]:
+    if (not isinstance(entry, dict) or type(entry.get("slot")) is not int
+            or not 1 <= entry["slot"] <= 127):
+        raise MacroError("assembly slots must be unique integers in 1..127")
+    view = entry.get("view", "netlist" if "netlist" in entry else "rtl")
+    if view not in ("rtl", "netlist"):
+        raise MacroError("assembly view must be rtl or netlist")
+    return entry["slot"], view
+
+
+def source_key(entry: dict) -> str:
+    return object_digest({k: v for k, v in entry.items() if k not in {"slot", "view"}})
+
+
+def preflight(manifest: Path, available: dict, *, reference_pll=False) -> bool:
+    """Inspect independent submissions before the team assigns final cell names."""
+    manifest = manifest.resolve()
+    config = read_plan(manifest)
+    reference_hz(config, reference_pll)
+    cache, slots, revisions = {}, {}, {}
+    rows = []
+    with tempfile.TemporaryDirectory(prefix="mpc-preflight-") as temp:
+        for index, entry in enumerate(config["macros"], start=1):
+            row = {"label": f"Entry {index}", "cell": "-", "errors": [], "warning": ""}
+            rows.append(row)
+            try:
+                slot, view = slot_view(entry)
+                row["label"] = f"Slot {slot:03d}"
+                slots.setdefault(slot, []).append(row)
+                key = source_key(entry)
+                if key not in cache:
+                    cache[key] = stage_macro(manifest.parent, entry, Path(temp) / str(index), available)
+                meta = cache[key]
+                row["cell"] = meta["cell"]
+                if view not in meta["views"]:
+                    raise MacroError(f"requested {view} view is absent")
+                revision = (meta["content_sha256"], view)
+                revisions.setdefault(meta["uid"], {}).setdefault(revision, []).append(row)
+                if not meta["tests"]:
+                    row["warning"] = "STRUCTURAL CHECK ONLY"
+            except (ValueError, OSError, tarfile.TarError, EOFError) as exc:
+                row["errors"].append(str(exc))
+    for group in slots.values():
+        if len(group) > 1:
+            for row in group:
+                row["errors"].append("duplicate slot")
+    for uid, variants in revisions.items():
+        if len(variants) > 1:
+            for group in variants.values():
+                for row in group:
+                    row["errors"].append(f"mixed revisions or views of UID {uid}")
+    counts = {"PASS": 0, "WARN": 0, "FAIL": 0}
+    for row in rows:
+        status = "FAIL" if row["errors"] else "WARN" if row["warning"] else "PASS"
+        counts[status] += 1
+        detail = " | ".join(row["errors"]) or row["warning"]
+        print(f"{row['label']:<10} {row['cell']:<20} {status} {detail}".rstrip())
+    print(f"Preflight: {len(rows)} entries, passed={counts['PASS']}, warnings={counts['WARN']}, "
+          f"failed={counts['FAIL']}. No simulation or combined elaboration.")
+    return not counts["FAIL"]
+
+
+def assembly(root: Path, manifest: Path, available: dict) -> tuple[dict, list, dict]:
+    """Resolve the one human-owned assembly plan without ever rewriting it."""
+    manifest = manifest.resolve()
+    config = read_plan(manifest)
+    selections = [slot_view(entry) for entry in config["macros"]]
+    if len({slot for slot, _ in selections}) != len(selections):
+        raise MacroError("assembly slots must be unique integers in 1..127")
     store = root / "build/macros"
     store.mkdir(parents=True, exist_ok=True)
     result = {"format": 1, "reference": config["reference"], "slots": []}
     cache = {}
     with tempfile.TemporaryDirectory(prefix=".batch-", dir=store) as temp:
         pending = []
-        for entry in config["macros"]:
-            key = object_digest({k: v for k, v in entry.items() if k not in {"slot", "view"}})
+        for entry, (slot, view) in zip(config["macros"], selections, strict=True):
+            key = source_key(entry)
             if key not in cache:
                 staging = Path(temp) / str(entry["slot"])
                 cache[key] = stage_macro(manifest.parent, entry, staging, available)
                 pending.append((staging, cache[key]))
             meta = cache[key]
             identifier = meta["content_sha256"]
-            result["slots"].append({"slot": entry["slot"], "artifact": identifier,
-                                    "view": entry.get("view", "netlist" if "netlist" in entry else "rtl")})
+            result["slots"].append({"slot": slot, "artifact": identifier, "view": view})
         result["slots"].sort(key=lambda item: item["slot"])
         for staging, meta in pending:
             target = store / meta["content_sha256"]
@@ -259,7 +324,7 @@ def check_assembly_names(entries: list[dict], external_names: set[str], library_
         for name in declarations(parse_text(text)):
             if name in owners:
                 raise MacroError(f"definition collision: {name} in slot {entry['slot']} and {owners[name]}; "
-                                 "assign distinct macro tops before backend; flatten or resolve remaining netlist hierarchy")
+                                 "check the integration names and remaining netlist hierarchy")
             owners[name] = f"slot {entry['slot']}"
         if entry['view'] == 'rtl':
             interface(text, entry['cell'], library_models)
@@ -271,7 +336,8 @@ def reference_hz(config, reference_pll):
     return (100000000 if reference_pll else 50000000) if config["reference"] else None
 
 
-def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None, reference_pll=False) -> tuple:
+def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None,
+             reference_pll=False, check_candidate=None) -> tuple:
     if output.is_symlink():
         raise MacroError("assembly output must not be a symlink")
     output = output.resolve()
@@ -355,7 +421,10 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
                 synth.append(name)
         for name, sources in (("simulation.f", sim), ("synthesis.f", synth)):
             (staging / name).write_text("\n".join(sources + [relative(root / "integration/rtl/FrameTop.sv")]) + "\n")
+        # Staging and output are siblings, so -F paths work both before and after publication.
+        validation = check_candidate(staging, resolved) if check_candidate else {"lint": "not_run", "artifacts": {}}
         write_json(staging / "assembly.lock.json", {
+            "validation": validation,
             "format": 1, "interface": INTERFACE, "reference": config["reference"], "reference_hz": firmware_hz, "pll": pll.COMMIT,
             "libraries": {name: sha for name, (sha, _) in used.items()},
             "slots": [{k: v for k, v in entry.items() if k not in {"directory", "metadata"}} | {
@@ -400,6 +469,14 @@ def verify_tests(root: Path, identifier: str, available: dict, verilator: str, t
         return False
     prepared = root / "build/macro-tests" / identifier / "prepared"
     prepared.mkdir(parents=True, exist_ok=True)
+    # Concurrent integration and export can share an artifact's simulator build tree.
+    with (prepared.parent / "test.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run_views(directory, prepared, meta, selected, verilator, timeout)
+    return True
+
+
+def run_views(directory, prepared, meta, selected, verilator, timeout):
     deps = []
     for index, (name, (sha, text)) in enumerate(sorted(selected.items())):
         path = prepared / f"library-{index}.sv"
@@ -411,40 +488,65 @@ def verify_tests(root: Path, identifier: str, available: dict, verilator: str, t
     for view, path in meta["views"].items():
         shutil.copy2(directory / path, prepared / ("design.sv" if view == "rtl" else "netlist.sv"))
         simulate(prepared.parent, state, prepared, verilator=verilator, timeout=timeout, view=view)
-    return True
 
 
 def verify_assembly_tests(root: Path, manifest: Path, available: dict, verilator: str, timeout: int,
-                          *, resolved=None) -> None:
+                          *, resolved=None) -> dict:
     _, entries, _ = resolved if resolved is not None else assembly(root, manifest, available)
-    identifiers = dict.fromkeys(entry["artifact"] for entry in entries)
-    tested = sum(bool(verify_tests(root, identifier, available, verilator, timeout)) for identifier in identifiers)
-    print(f"Assembly validation: {tested} tested artifacts; {len(identifiers) - tested} structural checks only")
+    results = {}
+    tested = 0
+    for identifier, meta in {e["artifact"]: e["metadata"] for e in entries}.items():
+        ran = verify_tests(root, identifier, available, verilator, timeout)
+        tested += int(ran)
+        results[identifier] = {
+            "status": "passed" if ran else "structural_only",
+            "views_tested": sorted(meta["views"]) if ran else [],
+            "tests": [t["name"] for t in meta["tests"]],
+        }
+    print(f"Assembly validation: {tested} tested artifacts; {len(results) - tested} structural checks only")
+    return results
 
 
-def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int,
-              *, reference_pll=False, lint_only=False) -> None:
-    resolved = generate(root, manifest, output, available, reference_pll=reference_pll)
-    output = output.resolve()
+def lint_candidate(root, candidate, entries, verilator, timeout):
     support = Path(__file__).resolve().parents[1]
     controls = support / 'tests/control'
     common = [verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps', '--Wall',
               '-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-DECLFILENAME']
     common += ['--sched-zero-delay', '-Wno-PROCASSINIT', str(support / 'reference/dv/verilator/pll.vlt')]
-    files = ['-F', str(output / 'simulation.f')]
+    files = ['-F', str(candidate / 'simulation.f')]
+    # Keep diagnostics even when a rejected candidate is discarded.
+    logs = root / 'build/logs'
+    logs.mkdir(parents=True, exist_ok=True)
+    logs = Path(tempfile.mkdtemp(prefix='lint-', dir=logs))
     # A packed bidirectional bus can look cyclic even when the input and
     # output pins are disjoint. Check the unsuppressed bit-level path once
     # per distinct RTL cell before allowing the packed-harness exception.
-    cells = {e['uid']: e['cell'] for e in resolved[1] if e['view'] == 'rtl'}
+    cells = {e['uid']: e['cell'] for e in entries if e['view'] == 'rtl'}
     for uid, cell in cells.items():
         run([*common, '--top-module', 'MacroIoLint', f'-DFRAME_LINT_DUT={cell}',
-             *files, str(controls / 'MacroIoLint.sv')], root, output / f'io-{uid}.log', timeout)
+             *files, str(controls / 'MacroIoLint.sv')], root, logs / f'io-{uid}.log', timeout)
     run([*common, str(controls / 'frame_io.vlt'), '--top-module', 'FrameTop', *files],
-        root, output / 'lint.log', timeout)
-    if lint_only:
-        return
-    verify_assembly_tests(root, manifest, available, verilator, timeout, resolved=resolved)
-    print(f'INTEGRATION PASS: {output}')
+        root, logs / 'lint.log', timeout)
+
+
+def integrate(root: Path, manifest: Path, output: Path, available: dict, verilator: str, timeout: int,
+              *, reference_pll=False, lint_only=False, resolved=None) -> None:
+    def check_candidate(candidate, inputs):
+        try:
+            tool = subprocess.run([verilator, '--version'], capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise MacroError('Verilator version query timed out') from exc
+        if tool.returncode or not tool.stdout.strip():
+            raise MacroError('cannot determine Verilator version')
+        lint_candidate(root, candidate, inputs[1], verilator, timeout)
+        results = {} if lint_only else verify_assembly_tests(
+            root, manifest, available, verilator, timeout, resolved=inputs)
+        return {"lint": "passed", "verilator": tool.stdout.splitlines()[0], "artifacts": results}
+
+    generate(root, manifest, output, available, resolved=resolved, reference_pll=reference_pll,
+             check_candidate=check_candidate)
+    if not lint_only:
+        print(f'INTEGRATION PASS: {output}')
 
 
 def main() -> int:
@@ -452,6 +554,9 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--libraries", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
+    inspect = sub.add_parser("preflight")
+    inspect.add_argument("--assembly", type=Path)
+    inspect.add_argument("--reference-pll", action="store_true")
     gen = sub.add_parser("generate")
     gen.add_argument("--reference-pll", action="store_true")
     gen.add_argument("--assembly", type=Path)
@@ -475,6 +580,9 @@ def main() -> int:
     root = args.root.resolve()
     try:
         available = libraries(root, args.libraries or root / "integration/libraries.json")
+        if args.command == "preflight":
+            return 0 if preflight(args.assembly or root / "integration/assembly.json", available,
+                                  reference_pll=args.reference_pll) else 1
         if args.command == "generate":
             generate(root, args.assembly or root / "integration/assembly.json",
                      args.output or root / "build/assembly", available, reference_pll=args.reference_pll)

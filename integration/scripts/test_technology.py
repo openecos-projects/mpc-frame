@@ -10,7 +10,7 @@ from export_tapeout import export
 from ics55 import STANDARD_LIBRARY, STANDARD_MODELS
 from integrate import integrate, libraries
 from mpc_macro.simulation import run
-from mpc_macro.macro_contract import cell_name, read_json, write_json
+from mpc_macro.macro_contract import MacroError, cell_name, read_json, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,6 +35,46 @@ def user_export(work, private, uid, available, verilator):
     assert prepared['dependencies'][0]['sha256'] == available[STANDARD_LIBRARY][0]
     archive, = (user / 'dist').glob('*.tar')
     shutil.copy2(archive, private / 'macro.tar')
+
+
+def check_validation(private, manifest, available, verilator, generated, package):
+    lock = generated / 'assembly.lock.json'
+    before = lock.read_bytes()
+    validation = read_json(lock)['validation']
+    assert validation == read_json(package / 'tapeout.lock.json')['validation']
+    assert validation['lint'] == 'passed'
+    identifier, = validation['artifacts']
+    assert identifier == read_json(lock)['slots'][0]['artifact']
+    assert validation['artifacts'][identifier] == {
+        'status': 'passed', 'views_tested': ['netlist', 'rtl'], 'tests': ['cells']}
+
+    # Replace just the netlist after a successful integration. It still elaborates
+    # but the DFF can no longer capture a high input. Both entry points must fail.
+    netlist = private / 'macro.v'
+    good = netlist.read_text()
+    netlist.write_text(good.replace('.D(io_in[8])', ".D(1'b0)"))
+    rejected = private / 'dist/rejected'
+    for attempt in (lambda: integrate(private, manifest, generated, available, verilator, 240),
+                    lambda: export(private, manifest, rejected, available, verilator=verilator)):
+        try:
+            attempt()
+        except MacroError as exc:
+            if 'netlist-cells/run.log' not in str(exc):
+                raise
+        else:
+            raise AssertionError('functionally incorrect netlist was accepted')
+        assert not rejected.exists() and lock.read_bytes() == before
+    netlist.write_text(good)
+
+    plan = read_json(manifest)
+    for entry in plan['macros']:
+        del entry['rtl_export']
+    standalone = private / 'signal-only.json'
+    write_json(standalone, plan)
+    output = export(private, standalone, private / 'build/signal-only', available, verilator=verilator)
+    result, = read_json(output / 'tapeout.lock.json')['validation']['artifacts'].values()
+    assert result == {'status': 'structural_only', 'views_tested': [], 'tests': []}
+    assert 'STRUCTURAL CHECK ONLY' in (output / 'README.md').read_text()
 
 
 def main():
@@ -69,7 +109,8 @@ endmodule
                'macros': [{'slot': slot, **entry} for slot in (1, 127)]})
     generated = private / 'build/assembly'
     integrate(private, manifest, generated, available, args.verilator, 240)
-    package = export(private, manifest, private / 'build/handoff', available)
+    package = export(private, manifest, private / 'build/handoff', available, verilator=args.verilator)
+    check_validation(private, manifest, available, args.verilator, generated, package)
     sdc = (package / 'constraints/FrameTop.sdc').read_text()
     assert 'FRAME_CLOCK_PERIOD_NS 20.0' in sdc
     assert 'set frame_inputs [get_ports {user_io[*]}]' in sdc and 'set frame_outputs $frame_inputs' in sdc
@@ -85,7 +126,8 @@ endmodule
     stale = private / 'integration/reference/build/generated/soc_pkg.sv'
     stale.parent.mkdir(parents=True)
     stale.write_text('stale package')
-    reference_package = export(private, reference_manifest, private / 'dist/reference-handoff', available)
+    reference_package = export(private, reference_manifest, private / 'dist/reference-handoff', available,
+                               verilator=args.verilator)
     generated_package = reference_package / 'reference/generated/soc_pkg.sv'
     assert "SOC_RESET_PC = 32'h3000_0000" in generated_package.read_text()
     assert stale.read_text() == 'stale package'

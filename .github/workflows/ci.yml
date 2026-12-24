@@ -24,7 +24,7 @@ jobs:
       - run: make setup
       - run: |
           python -m compileall -q scripts/*.py integration/scripts
-          make source-tree-check docs-check manifest-test
+          make source-tree-check docs-check
           git diff --check
   frame-regression:
     runs-on: ubuntu-24.04

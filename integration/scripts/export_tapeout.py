@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ import tarfile
 import tempfile
 
 import pll
-from integrate import assembly, generate, libraries, reference_hz
+from integrate import assembly, integrate, libraries, reference_hz
 from mpc_macro.macro_contract import INTERFACE, MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
 from ics55 import IO_MODEL, STANDARD_LIBRARY, STANDARD_MODELS, io_definitions, model_text
@@ -40,7 +41,8 @@ def checked_technology(root: Path, available: dict) -> dict[str, bytes]:
     return models
 
 
-def export(root: Path, manifest: Path, output: Path, available: dict, *, reference_pll=False) -> Path:
+def export(root: Path, manifest: Path, output: Path, available: dict, *, reference_pll=False,
+           verilator=None) -> Path:
     if output.is_symlink():
         raise MacroError('tapeout output must not be a symlink')
     root, output = root.resolve(), output.resolve()
@@ -77,7 +79,11 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         staging = Path(tmp) / 'export'
         staging.mkdir()
         generated = Path(generated_tmp) / 'assembly'
-        generate(root, manifest, generated, available, resolved=resolved, reference_pll=reference_pll)
+        # Validate this snapshot, including all supplied tests. A previous build's
+        # lock cannot establish whether the selected inputs still pass.
+        integrate(root, manifest, generated, available, verilator or os.getenv('VERILATOR', 'verilator'),
+                  240, resolved=resolved, reference_pll=reference_pll)
+        validation = read_json(generated / 'assembly.lock.json')['validation']
 
         def copy(source: Path, relative: str) -> str:
             target = staging / relative
@@ -192,6 +198,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
                 synth.append(path)
             else:
                 sim.append(copy(source, path))
+                expected = entry['metadata']['files'][entry['metadata']['views']['netlist']]
+                if hashlib.sha256((staging / path).read_bytes()).hexdigest() != expected:
+                    raise MacroError(f'netlist changed during handoff: {uid}')
                 synth.append(copy(generated / f'blackbox-{uid}.sv', f'macros/{uid}/blackbox.sv'))
 
         # Real reference sources and process libraries join only at this handoff.
@@ -255,8 +264,13 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
                          'set_dont_touch $frame_macro true' for name in preserved) + '\n')
         notes = [
             'Board input clock is 50 MHz (20 ns).',
+            'See tapeout.lock.json for assembly lint and macro boundary test coverage by artifact digest.',
             'Review third-party redistribution permissions before sharing this directory.',
         ]
+        untested = [str(e['slot']) for e in entries
+                    if validation['artifacts'][e['artifact']]['status'] == 'structural_only']
+        if untested:
+            notes.append('STRUCTURAL CHECK ONLY (no functional tests) for slots ' + ', '.join(untested) + '.')
         if config['reference']:
             notes.extend([
                 f"Slot 0 firmware expects {firmware_hz // 1000000} MHz. Match the external reset straps.",
@@ -294,6 +308,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'with zero-delay timing inputs; originals in models/original/ are retained for provenance only.\n'
             + '\n'.join(notes) + '\n')
         write_json(staging / 'tapeout.lock.json', {
+            'validation': validation,
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             'interface': INTERFACE, 'slot_reset_pins': [6, 0],
             'io_pad_by_bit': list(range(7, 73)) + list(range(7)),

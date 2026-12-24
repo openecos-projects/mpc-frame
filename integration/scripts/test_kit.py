@@ -62,6 +62,9 @@ def main():
             run([*make, *options, 'tapeout-export', f'TAPEOUT_OUTPUT={handoff}'],
                 root, log / f'{label}-export.log', 180)
             metadata = read_json(handoff / 'tapeout.lock.json')
+            assert metadata['validation'] == lock['validation']
+            result, = metadata['validation']['artifacts'].values()
+            assert result == {'status': 'passed', 'views_tested': ['rtl'], 'tests': ['smoke']}
             assert metadata['interface'] == lock['interface']
             assert metadata['slot_reset_pins'] == [6, 0]
             assert metadata['io_pad_by_bit'] == [(bit + 7) % 73 for bit in range(73)]
@@ -81,13 +84,15 @@ def main():
             write_json(plan, {'reference': False, 'macros': [
                 {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (42, 127)]})
             failure = log / f'expected-feedback-{bit}.log'
+            previous = (out / 'assembly.lock.json').read_bytes()
             try:
-                run([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={work / "bad"}',
+                run([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}',
                      'REFERENCE_PLL=0'], root, failure, 180)
             except MacroError:
                 detail = failure.read_text()
                 if 'UNOPTFLAT' not in detail or f'MacroIoLint.io_in[{bit}]' not in detail:
                     raise
+                assert (out / 'assembly.lock.json').read_bytes() == previous
             else:
                 raise AssertionError(f'same-pin combinational feedback escaped lint on bit {bit}')
     print('KIT INTEGRATION PASS: single export, repeated slots, feedback rejection, user and shared PLL pads')
