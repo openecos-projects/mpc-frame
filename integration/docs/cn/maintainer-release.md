@@ -10,18 +10,15 @@
 
 ## 发布检查
 
-1. 先验证 Kit，在非默认分支或候选标签保留可下载的提交。确认 Frame 引用最终 SHA。需要更新锁定的模板测试时也要更新该引用。
-2. 在干净的 Frame 克隆运行以下命令。显式指定 GitHub，确认没有借用同机仓库。核对两个候选提交对应的 CI。
-3. 验证同一个格式 3 的用户包能在多种时钟下运行，确认导出和组装均拒绝 `clock` 字段，复位期间的选择与交付说明一致。核对工艺模型、网表和目标频率。
-4. 升级全部接收端后，再切换 Kit 默认导出和 Pages。回退时先暂停新包导出，保留能接收已提交包的接收端直至处理完成。
+在干净的克隆中指定 GitHub 作为 Kit 来源。检查安装版本和接口 `mpc73-v1`，使用同一个格式 3 导出包验证直通、BP 和倍频。核对复位配置、交付清单、工艺模型和目标频率，检查两个仓库的 CI 结果。
 
 ```sh
 unset MACRO_TOOLS
 export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
 make setup
-make source-tree-check docs-check manifest-test
+make source-tree-check docs-check preflight
 make pll-verify
-make technology-test pll-test kit-test
+make technology-test kit-test
 make regression
 make reference-test REFERENCE_PLL=1
 make reference-kit-test REFERENCE_PLL=1

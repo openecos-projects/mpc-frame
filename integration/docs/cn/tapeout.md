@@ -8,6 +8,8 @@
 
 FrameTop 对外保留 `clock`、`reset` 和 `user_io[72:0]`。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
+`make tapeout-export` 对本次输入重新运行组装 lint 和随包边界测试。验证失败时不发布交付目录。`tapeout.lock.json` 中的 `validation` 记录 Verilator 版本及组装 lint 结果。用每个槽位的 `artifact` 摘要查询 `validation.artifacts` 中的状态、测试名和已测视图。摘要包含测试、设计视图及依赖库指纹。`passed` 表示随包测试通过，`structural_only` 表示未提供功能测试。交付包 README 列出仅完成结构检查的槽位。参考固件、工艺 pad 和物理实现使用独立的[验证流程](verification.md)。
+
 ```sh
 make integrate
 make technology-test

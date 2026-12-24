@@ -2,15 +2,17 @@
 
 [English](../en/verification.md)
 
-用户流程为接入 MacroTop、仿真、导出 RTL，然后提交团队后端工具。集成层批量接收信号网表并生成 FrameTop。宏物理数据由团队后端流程直接用于顶层后端，框架不接收或关联物理视图。
+用户提交采用 `MacroTop` 的完整 RTL 包。集成方分别实现框架和用户宏，管理物理视图及版图合并。本页列出各项检查的覆盖范围。
 
 | 验证范围 | 验收入口 |
 | --- | --- |
+| 批量预检、同名独立提交、槽位错误和 UID 冲突 | manifest-test |
+| 错误网表阻止组装替换与交付、无功能测试时的交付标记 | technology-test |
 | 固定五端口、名称隔离、参数限制、UTF-8 与库路径稳定性 | manifest-test |
 | 公共工具导出的 RTL 包与集成层兼容性 | macro-e2e-test, kit-test |
 | 网表独立测试、单配置接入、输入校验失败保留生成物 | manifest-test、macro-e2e-test |
 | 原 RTL 可选复用、无测试时明确仅结构检查 | manifest-test、integrate |
-| 两用户同名模块、稀疏槽位、全部 127 用户槽位 | macro-e2e-test |
+| 两个测试宏的同名内部模块、稀疏槽位、重复实例覆盖全部 127 个用户槽位 | macro-e2e-test |
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
 | 参考固件与未选中 Kit 模板共存时的板端驱动、UART 接收及 GPIO 读写 | reference-kit-test |

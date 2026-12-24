@@ -2,9 +2,9 @@
 
 [中文说明](../cn/integration.md)
 
-Users connect, simulate, and export RTL. After the team backend completes each macro, the integration layer accepts signal netlists and generates FrameTop. Macro GDS, LEF, Lib, and other physical data remain in the team backend for top-level implementation, outside this framework.
+Users submit the full RTL tar archive from the [User Kit](https://github.com/openecos-projects/mpc-user-kit). The integration team implements the frame and macros separately, coordinates names and merges layouts. Logical handoff covers RTL, signal netlists and validation records. User macro GDS, LEF and Liberty views stay with the backend team.
 
-The macro contract is [`mpc73-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[72:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make check export` in the Kit before producing the netlist.
+The macro contract is [`mpc73-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[72:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make export` in the Kit before producing the netlist.
 
 Maintain one `integration/assembly.json` with netlist paths, optional RTL exports, and slots. See `integration/assembly.example.json`:
 
@@ -22,14 +22,18 @@ Maintain one `integration/assembly.json` with netlist paths, optional RTL export
 Input paths are relative to this JSON and must stay within its directory. With the default configuration, the example inputs belong in integration/incoming/ and integration/exports/. Alternatively keep the plan in the delivery directory and pass `ASSEMBLY=/path/to/assembly.json` to each subsequent command.
 
 ```sh
+make preflight
 make integrate
 make tapeout-export
 # Use a plan in the delivery directory.
+make preflight ASSEMBLY=/path/to/assembly.json
 make integrate ASSEMBLY=/path/to/assembly.json
 make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-rev2
 ```
 
-`make integrate` validates interfaces, definition collisions, and dependencies, stores immutable artifacts, generates direct FrameTop instances and file lists, lints the top, and runs supplied boundary tests. It never rewrites assembly.json. Invalid inputs preserve the previous generated output; lint or test failures return an error with diagnostic logs.
+`make preflight` checks submissions independently in temporary storage and reports slot, interface, selected view, UID revision and dependency issues together. Different projects may use the same `MacroTop`. Errors cause a nonzero exit. Netlists without tests produce a warning. Preflight skips combined elaboration, simulation and assembly generation.
+
+`make integrate` resolves artifacts, checks joint definitions, lints a candidate assembly and runs the supplied boundary tests. Only a successful run replaces the assembly directory. On failure the previous assembly remains available. See `build/logs/` and `build/macro-tests/` for diagnostics. The input plan stays unchanged.
 
 | Field | Default and purpose |
 | --- | --- |
@@ -59,9 +63,9 @@ Netlists without their original RTL package are supported:
 
 These entries explicitly report `STRUCTURAL CHECK ONLY`: interfaces and structure were checked, with no macro functional tests. With an RTL package, supplied tests run against its available RTL/netlist views. Repeated slots using one artifact are tested once. Coverage depends on those tests. For early RTL integration, omit netlist and supply only rtl_export; adding the netlist later selects it by default.
 
-Different revisions or views of one UID cannot coexist. User exports preserve source names. Assign distinct hard-macro tops before backend work and keep them consistent across netlist and backend-managed physical/timing views. Flatten ordinary RTL hierarchy in synthesis; remaining submodules and blackboxes must avoid name conflicts. Integration checks tops, residual hierarchy, frame, and library definitions without renaming hard-macro netlists. Repeated instances of one macro are supported, and shared standard-cell libraries load once.
+Repeated instances of one UID must use the same artifact and view. Authors keep `MacroTop`. Before combined elaboration the integration team coordinates cell names across RTL, tests, netlists, physical and timing views. Assembly checks definition conflicts and preserves hard-macro names. A paired RTL archive and netlist must agree on the top name.
 
-RTL fallback isolates internal modules/interfaces/packages only in integration build copies while preserving macro tops and original artifacts. Daily assembly and tapeout-export use the same build copies. New artifacts use format 3 without renames; format 2 remains readable with its old top and netlist names intact.
+RTL assembly isolates internal modules, interfaces and packages in the build copy, preserving top names and original archives. Submit format 3 archives of kind `rtl-export`. If the received and expected interfaces differ, check the ports and export again using the [pinned Kit](../../mk/common.mk).
 
 External models live in `integration/libraries.json`, with paths relative to the integration repository. Its `default_dependencies` is `["ics55-9t-basic"]`, so individual macros need not repeat the 9T library. Register additional libraries and reference them in dependencies. RTL export dependencies are inherited automatically and must match the configured model hashes. Library names must be unique and libraries cannot redeclare the same cell. Change technology defaults in this shared configuration.
 

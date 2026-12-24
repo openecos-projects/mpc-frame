@@ -8,6 +8,8 @@ In `tapeout.lock.json`, `interface` is `mpc73-v1`, `slot_reset_pins` gives the r
 
 FrameTop exposes `clock`, `reset` and `user_io[72:0]`. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
+`make tapeout-export` reruns assembly lint and supplied boundary tests on the current inputs. Failure prevents publication. The `validation` section in `tapeout.lock.json` records the Verilator version and assembly lint result. Look up each slot's `artifact` digest in `validation.artifacts` to find its status, test names and tested views. The digest covers tests, design views and dependency hashes. The status `passed` covers the supplied tests. A `structural_only` entry has no functional tests. The handoff README lists these slots. Reference firmware, process pads and physical implementation have [separate checks](verification.md).
+
 ```sh
 make integrate
 make technology-test

@@ -10,18 +10,15 @@
 
 ## Release checks
 
-1. Validate the Kit and make the commit available on a candidate branch or tag. Pin the final SHA in Frame. Update the pin when adopting a different template for joint tests.
-2. Run the following in a clean Frame clone. Select GitHub explicitly to exclude local repositories. Verify CI results for both candidate commits.
-3. Run the same format 3 export under multiple strap settings. Check that exports and assembly reject a `clock` field. Verify the reset protocol against the handoff, then review process models, netlists and target frequency.
-4. Upgrade all receiving installations before switching the default Kit export and Pages. To roll back, stop new exports first and keep a compatible importer available until outstanding archives have been processed.
+In a clean clone, select GitHub as the Kit source. Verify the installed revision and the `mpc73-v1` interface. Use one format 3 export for direct, BP and multiplied clocks. Check the reset protocol, handoff manifest, process models, target frequency and CI results in both repositories.
 
 ```sh
 unset MACRO_TOOLS
 export KIT_REPO=https://github.com/openecos-projects/mpc-user-kit.git
 make setup
-make source-tree-check docs-check manifest-test
+make source-tree-check docs-check preflight
 make pll-verify
-make technology-test pll-test kit-test
+make technology-test kit-test
 make regression
 make reference-test REFERENCE_PLL=1
 make reference-kit-test REFERENCE_PLL=1

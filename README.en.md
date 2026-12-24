@@ -2,17 +2,17 @@
 
 [中文说明](README.md)
 
-This repository receives macro signal netlists, validates interfaces, generates FrameTop, and exports RTL and filelists for the team's backend flow. The integration repository remains Public. User templates, macro export tools, and user documentation are maintained in the separate [mpc-user-kit repository](https://github.com/openecos-projects/mpc-user-kit); onboarding is covered by the [user documentation site](https://openecos-projects.github.io/mpc-user-kit/).
+Use this repository to inspect submissions, assemble FrameTop and export a logical handoff. The integration team implements the frame and user macros separately and manages physical views and layout merging. Macro authors can start with the [User Kit](https://github.com/openecos-projects/mpc-user-kit) and its [documentation](https://openecos-projects.github.io/mpc-user-kit/).
 
 ```sh
 make setup
-# Local joint development: make setup MACRO_TOOLS=../mpc-user-kit
-# Put netlists in integration/incoming/ and edit integration/assembly.json.
+# Specify submissions, netlists and slots in integration/assembly.json.
+make preflight
 make integrate
 make tapeout-export
 ```
 
-`make setup` installs the pinned Git commit from an adjacent `../mpc-user-kit` clone containing that commit or from GitHub. Set `MACRO_TOOLS` explicitly to test a local working tree. Follow the [release checks](integration/docs/en/maintainer-release.md) to verify GitHub installation separately.
+`make setup` installs the [pinned Kit revision](integration/mk/common.mk) from an adjacent `../mpc-user-kit` repository or GitHub. Use Python 3.12 and Verilator 5.050. Users can keep `MacroTop`. Preflight inspects each submission independently. The integration team coordinates names before combined assembly. Export runs lint and supplied tests again. See [handoff coverage](integration/docs/en/tapeout.md).
 
 After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
 
@@ -34,6 +34,6 @@ build/                   Reproducible assembly caches and test outputs (untracke
 dist/                    Top-level delivery packages (untracked)
 ```
 
-The root Makefile is the developer entry. Run `make` for help. Preview cleanup with `make clean-dry-run`; `make clean` removes builds and caches while preserving inputs, deliveries, and tools. Before committing, run `git add -A` and `make source-tree-check docs-check`. This repository has no User Kit publication branch or file synchronization to the user repository.
+Run `make` for help and `make clean-dry-run` to preview cleanup. The `make clean` target removes builds and caches while preserving inputs, deliveries and tools.
 
-[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md) · [IO mux PPA](integration/docs/en/mux-ppa.md) · [ECC backend](integration/docs/en/ecc.md) · [Management register proposal](integration/docs/en/control-plane.md)
+[Integration](integration/docs/en/integration.md) · [CX55 handoff](integration/docs/en/tapeout.md) · [Verification](integration/docs/en/verification.md) · [Generated files](integration/docs/en/generated-files.md) · [Repository maintenance](integration/docs/en/maintainer-release.md) · [IO mux PPA](integration/docs/en/mux-ppa.md) · [ECC backend](integration/docs/en/ecc.md)

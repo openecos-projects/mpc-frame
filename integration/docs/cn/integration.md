@@ -2,9 +2,9 @@
 
 [English](../en/integration.md)
 
-用户层完成接入、仿真和 RTL 导出；团队后端完成各宏后，集成层接收信号网表并生成 FrameTop。GDS、LEF、Lib 等数据由团队后端独立管理，在 FrameTop 的后端阶段使用，不流入本框架。
+用户通过 [User Kit](https://github.com/openecos-projects/mpc-user-kit) 提交完整的 RTL tar 包。框架与用户宏分别进行后端实现。集成方负责统一命名、管理各宏的物理和时序视图，并完成版图合并。这里处理 RTL、信号网表和测试，导出的逻辑交付包不包含用户宏的 GDS、LEF 或 Liberty。
 
-宏边界采用 [`mpc73-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[72:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make check export`。
+宏边界采用 [`mpc73-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[72:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
 
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
@@ -22,14 +22,18 @@
 输入路径相对这份 JSON 所在目录，必须位于该目录内。使用默认配置时，示例文件分别放在 `integration/incoming/` 和 `integration/exports/`。也可把整份配置放在团队交付目录，用 `ASSEMBLY=/path/to/assembly.json` 指定；后续命令使用同一参数。
 
 ```sh
+make preflight
 make integrate
 make tapeout-export
 # 使用交付目录内的配置
+make preflight ASSEMBLY=/path/to/assembly.json
 make integrate ASSEMBLY=/path/to/assembly.json
 make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-rev2
 ```
 
-`make integrate` 依次校验网表接口、定义冲突和依赖，保存不可变制品，生成 FrameTop 的直接实例与文件清单，执行顶层 lint，再运行随宏提供的边界测试。它不会改写 assembly.json。输入校验失败时保留上一次生成结果；lint 或测试失败会返回失败，日志用于定位问题。
+`make preflight` 在临时目录中逐份检查提交，汇总槽位、接口、所选视图、UID 版本和依赖问题。不同项目可以使用同一顶层 `MacroTop`。有错误时返回非零状态。缺少功能测试的网表标为 `WARN`。预检不生成组装文件，不运行仿真或联合编译。
+
+`make integrate` 按清单解析制品，生成候选文件，检查联合定义和顶层 lint，再运行随包边界测试。全部通过后替换组装目录。失败时保留上次组装，检查日志见 `build/logs/` 和 `build/macro-tests/`。命令不会改写输入清单。
 
 | 配置项 | 默认与用途 |
 | --- | --- |
@@ -59,13 +63,13 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 
 此时明确输出 `STRUCTURAL CHECK ONLY`，表示已检查接口和结构，未运行宏的功能测试。有 RTL 包时会对包中提供的 RTL／网表视图运行边界测试；同一制品在多个槽位只测一次。测试覆盖取决于所提供的测试。只有 RTL 时可先省略 netlist 完成逻辑集成；后续补上网表后默认切换到 netlist。
 
-同一 UID 的不同版本或不同视图不能混用。用户导出保留源码名称；不同硬宏必须在后端前确定不同顶层名，保持网表和团队管理的物理／时序视图一致。团队综合应展平普通 RTL 层次，保留的子模块或黑盒须避免重名。集成层检查顶层、残留层次、框架及库定义冲突，硬宏网表不自动改名；同一宏可重复实例化，公共标准单元库只加载一次。
+同一 UID 可在多个槽位重复使用同一制品和视图。用户保留 `MacroTop`。集成方在联合编译前统一命名，保证同一宏的 RTL、测试、网表及物理和时序视图一致。组装工具检查定义冲突，保留硬宏网表中的名称。若同时提供 RTL 包和网表，两者的顶层名必须相同。
 
-RTL fallback 仅在集成层 build 副本中隔离内部 module/interface/package，保留宏顶层名，用户交付包不变。该副本同时用于日常组装和 tapeout-export。新交付格式为 3，不含 renames；仍可读取格式 2 的旧包，保留旧顶层及网表名称。
+RTL 视图只在构建副本中隔离内部 module、interface 和 package。顶层名及原始提交保持不变。用户交付格式为 3，类型为 `rtl-export`。出现接口错误时核对提示中的实际和预期接口，按 [Kit 固定版本](../../mk/common.mk) 重新导出。
 
 外部模型统一配置在 `integration/libraries.json`，路径相对主仓库。`default_dependencies` 已设为 `["ics55-9t-basic"]`，每个宏无需重复填写 9T 库。额外库在 libraries 中登记并由宏的 dependencies 引用；原 RTL 导出的依赖自动继承，必须找到同名且摘要一致的模型。库名必须唯一，多个库不能重复声明单元。更换工艺默认库时修改这份统一配置。
 
-生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图、参考固件频率、[共享 PLL](pll.md) 版本 及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
+生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图、参考固件频率、[共享 PLL](pll.md) 版本及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
 
 `make assemble` 仅生成上述组装文件，`make lint` 仅生成并检查顶层，`make assembly-test` 仅测试当前配置中的宏，`make macro-test ARTIFACT=<完整摘要>` 单独测试已保存制品。这些是排查问题的入口；日常使用 `make integrate`。框架维护使用 `make regression`，工艺绑定或交付工具变更还需 `make technology-test`。
 

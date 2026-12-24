@@ -2,17 +2,17 @@
 
 [English](README.en.md)
 
-本仓库面向框架开发者，负责批量接收宏的信号网表、验证接口、生成 FrameTop，并导出团队后端使用的 RTL 和 filelist。主仓库保持 Public。用户模板、宏导出工具和用户文档在独立的 [mpc-user-kit 仓库](https://github.com/openecos-projects/mpc-user-kit) 维护，接入说明见[用户文档站](https://openecos-projects.github.io/mpc-user-kit/)。
+本仓库面向集成方，负责批量检查用户提交、组装 FrameTop 并导出逻辑交付包。框架与用户宏分别进行后端实现，物理视图及版图合并由集成方管理。用户请从 [mpc-user-kit](https://github.com/openecos-projects/mpc-user-kit) 开始，参阅[用户文档](https://openecos-projects.github.io/mpc-user-kit/)。
 
 ```sh
 make setup
-# 本地联合开发：make setup MACRO_TOOLS=../mpc-user-kit
-# 将网表放入 integration/incoming/，编辑 integration/assembly.json
+# 在 integration/assembly.json 中指定用户包、网表和槽位
+make preflight
 make integrate
 make tapeout-export
 ```
 
-`make setup` 从含固定提交的相邻 `../mpc-user-kit` Git 仓库或 GitHub 安装同一版本。显式指定 `MACRO_TOOLS` 可使用本地工作树。按[发布检查](integration/docs/cn/maintainer-release.md)单独验证 GitHub 安装。
+`make setup` 从相邻的 `../mpc-user-kit` 仓库或 GitHub 安装[固定提交](integration/mk/common.mk)。请准备 Python 3.12 和 Verilator 5.050。用户可统一使用 `MacroTop`。预检逐份检查提交，集成方在联合组装前统一处理命名。导出时重新执行 lint 和随包测试，验证范围见 [CX55 顶层交付](integration/docs/cn/tapeout.md)。
 
 准备好 [ECC 和 ICsprout55 环境](integration/docs/cn/ecc.md)后，运行 `make ecc-drc ECC_RUN=chip-drc` 可从综合做到填充后 DEF 的内置 DRC。查看 `build/ecc/chip-drc/drc-summary.json` 获取检查结果及版图路径。
 
@@ -34,6 +34,6 @@ build/                   可重建的组装缓存和测试结果（不提交）
 dist/                    顶层交付包（不提交）
 ```
 
-根目录 Makefile 是开发者入口。使用 `make` 查看命令；`make clean-dry-run` 预览清理，`make clean` 清除构建和缓存，保留输入、交付包及工具。提交前运行 `git add -A` 和 `make source-tree-check docs-check`。本仓库不维护 User Kit 发布分支，也不向用户仓库同步文件。
+运行 `make` 查看命令。`make clean-dry-run` 预览清理范围，`make clean` 清除构建和缓存，保留输入、交付包和工具。
 
-[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md) · [IO 复用器 PPA](integration/docs/cn/mux-ppa.md) · [ECC 后端](integration/docs/cn/ecc.md) · [管理寄存器方案评估](integration/docs/cn/control-plane.md)
+[集成指南](integration/docs/cn/integration.md) · [CX55 顶层交付](integration/docs/cn/tapeout.md) · [验证](integration/docs/cn/verification.md) · [生成文件管理](integration/docs/cn/generated-files.md) · [仓库维护](integration/docs/cn/maintainer-release.md) · [IO 复用器 PPA](integration/docs/cn/mux-ppa.md) · [ECC 后端](integration/docs/cn/ecc.md)

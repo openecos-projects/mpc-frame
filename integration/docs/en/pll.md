@@ -8,7 +8,7 @@
 
 Use the [`mpc73-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
-Run `make check export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[72:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
+Run `make export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[72:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
 ## Board procedure
 

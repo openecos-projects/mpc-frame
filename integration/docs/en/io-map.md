@@ -17,7 +17,7 @@ User bit `n` maps to physical pad `(n + 7) % 73`. For example, `io_out[0]` drive
 1. Supply a continuous 50 MHz board clock. Assert `reset` synchronously for at least 20 rising edges. The chip disables all outputs. Wait for release before driving either group of straps. Simulation leaves one board cycle for turnaround. Allow for actual IO disable time on hardware.
 2. Slot 0 is reserved for the reference design. User slots span 1–127. Keep all 20 settings stable across at least the final two rising edges under reset, including setup and hold.
 3. Deassert reset synchronously and relinquish both groups of straps. Complete the handoff before chip outputs enable. Avoid permanent strong pulls. Follow the [startup sequence](design-control.md) until the slot exits reset. Empty slots and invalid configurations remain isolated.
-4. Pin changes during operation cannot change slots or clocks. Reset to reconfigure. See [PLL settings](pll.md) and the [management register proposal](control-plane.md).
+4. Pin changes during operation cannot change slots or clocks. Reset to reconfigure. See [PLL settings](pll.md).
 
 ## User design
 

@@ -2,15 +2,17 @@
 
 [中文说明](../cn/verification.md)
 
-Users connect MacroTop, simulate, export RTL, and submit it to the team's backend tools. The integration layer imports signal netlists in batches and generates FrameTop. The team's backend flow uses macro physical data directly during top-level implementation; this framework does not ingest or associate physical views.
+Users submit the complete RTL archive with the template top `MacroTop`. The integration team implements the frame and each macro independently and manages physical views and layout merging.
 
 | Coverage | Acceptance entry |
 | --- | --- |
+| Batch preflight, independent submissions with the same top, slot errors and UID conflicts | manifest-test |
+| Rejection of failing netlists during assembly and export, structural-only handoff labels | technology-test |
 | Five-port boundary, namespace isolation, parameter checks, UTF-8 and stable library paths | manifest-test |
 | Public RTL export compatibility with integration | macro-e2e-test, kit-test |
 | Optional netlist tests, one input plan, generated output preserved on invalid inputs | manifest-test, macro-e2e-test |
 | Optional RTL reuse and explicit structural-only results without tests | manifest-test, integrate |
-| Colliding modules, sparse slots, and all 127 user slots | macro-e2e-test |
+| Shared internal names, sparse slots and two test macros repeated across 127 user slots | macro-e2e-test |
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | Board drive, UART reception and GPIO with an inactive Kit template alongside reference firmware | reference-kit-test |
