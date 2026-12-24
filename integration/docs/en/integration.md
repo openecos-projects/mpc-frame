@@ -35,6 +35,8 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 
 `make integrate` resolves artifacts, checks joint definitions, lints a candidate assembly and runs the supplied boundary tests. Only a successful run replaces the assembly directory. On failure the previous assembly remains available. See `build/logs/` and `build/macro-tests/` for diagnostics. The input plan stays unchanged.
 
+Before top-level lint, `make lint`, `make integrate` and `make tapeout-export` check each UID's selected RTL or signal netlist once for combinational feedback on individual pins. This also covers netlists supplied without a test archive. A one-way path from `io_in[2]` to `io_out[1]` is valid. A combinational path from `io_in[1]` back to the enabled output on pin 1 can fail lint even if the tests never activate that path. See `build/logs/lint-*/io-<UID>.log` for diagnostics.
+
 | Field | Default and purpose |
 | --- | --- |
 | macros | Required; an empty list means no user macros |
@@ -71,7 +73,7 @@ External models live in `integration/libraries.json`, with paths relative to the
 
 Generated files live in `build/assembly/`: FrameMacroInstances.svh directly instantiates macros; simulation.f contains selected views and functional models; synthesis.f uses blackbox boundaries for netlist macros; assembly.lock.json records resolved slots, versions, cells, views, reference firmware frequency, [shared PLL](pll.md) revision and library hashes automatically. Use file lists with `-F`; paths are relative to each list.
 
-For debugging, `make assemble` only generates assembly files, `make lint` generates and lints the top, `make assembly-test` tests the configured macros, and `make macro-test ARTIFACT=<full-digest>` tests a stored artifact. Use `make integrate` for daily work. Framework maintenance uses `make regression`; process binding or handoff changes also require `make technology-test`.
+For debugging, `make assemble` only generates assembly files, `make lint` runs per-pin and top-level lint, `make assembly-test` tests the configured macros, and `make macro-test ARTIFACT=<full-digest>` tests a stored artifact. Use `make integrate` for daily work. Framework maintenance uses `make regression`. Process binding or handoff changes also require `make technology-test`.
 
 Ordinary top-level lint uses a lightweight slot 0 reference placeholder. Run `make reference-test` for full reference simulation. Use `make tapeout-export` for the CX55 logical handoff with actual reference RTL, process IO, ICG, functional models, and constraint templates; see [CX55 handoff](tapeout.md).
 

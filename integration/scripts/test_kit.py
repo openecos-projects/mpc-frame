@@ -12,6 +12,61 @@ from test_user_pll import simulate_pads
 import pll
 
 
+def expect_feedback(command, failure, bit, lock):
+    """Require the pin diagnostic and preserve the last passing assembly."""
+    previous = lock.read_bytes()
+    try:
+        run(command, pll.ROOT, failure, 180)
+    except MacroError:
+        detail = failure.read_text()
+        if 'UNOPTFLAT' not in detail or f'MacroIoLint.io_in[{bit}]' not in detail:
+            raise
+        assert lock.read_bytes() == previous
+    else:
+        raise AssertionError(f'feedback on bit {bit} escaped lint, see {failure}')
+
+
+def check_netlist_io(work, log, make, package, uid):
+    """Check returned signal netlists against the public template's IO contract."""
+    netlist = work / 'mapped.v'
+    plan = work / 'netlist.json'
+    output = work / 'mapped'
+    handoff = work / 'mapped-handoff'
+    options = [*make, f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={output}', 'REFERENCE_PLL=0']
+    # Two instances and the reference reproduce a packed-bus warning on an
+    # acyclic path from input 2 to output 1. Lint each distinct macro once.
+    good = """module MacroTop(input wire clock, reset, input wire [72:0] io_in,
+                output wire [72:0] io_out, io_oe);
+  wire enable, next_bit, q0;
+  INVX1_9TSVT en(.Y(enable), .A(reset));
+  INVX1_9TSVT inv(.Y(next_bit), .A(q0));
+  DFFRNQX1_9TSVT ff(.Q(q0), .D(next_bit), .CK(clock), .RN(enable));
+  assign io_out = {71'b0, io_in[2], q0};
+  assign io_oe = {71'b0, enable, enable};
+endmodule
+"""
+    netlist.write_text(good)
+    entries = [{'slot': slot, 'netlist': netlist.name, 'rtl_export': package} for slot in (13, 96)]
+    write_json(plan, {'reference': True, 'macros': entries})
+    success = log / 'netlist-packed.log'
+    run([*options, 'integrate'], pll.ROOT, success, 360)
+    assert success.read_text().count('--top-module MacroIoLint') == 1
+    lock = output / 'assembly.lock.json'
+    result, = read_json(lock)['validation']['artifacts'].values()
+    assert result['views_tested'] == ['netlist', 'rtl']
+
+    # The template smoke test never asserts input 3. The mapped view must
+    # still reject this conditional feedback, even without a test archive.
+    netlist.write_text(good.replace('io_in[2]', 'io_in[3] ? ~io_in[1] : io_in[2]'))
+    for kind, entry in [('paired', entries[0]),
+                        ('bare', {'slot': 13, 'cell': 'MacroTop', 'uid': uid, 'netlist': netlist.name})]:
+        write_json(plan, {'reference': False, 'macros': [entry]})
+        for action in ('integrate', 'tapeout-export'):
+            failure = log / f'expected-feedback-{kind}-{action}.log'
+            expect_feedback([*options, action, f'TAPEOUT_OUTPUT={handoff}'], failure, 1, lock)
+            assert not handoff.exists()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', required=True)
@@ -71,6 +126,8 @@ def main():
             simulate_pads(handoff, log, label, slot7=7 in slots, slot127=127 in slots,
                           reference=reference, ref_pll=ref_pll)
 
+        check_netlist_io(work, log, make, package, read_json(kit / 'macro.json')['uid'])
+
         # Test the lint path independently of the functional smoke bench.
         rtl = kit / 'rtl/MacroTop.sv'
         text = rtl.read_text()
@@ -84,18 +141,9 @@ def main():
             write_json(plan, {'reference': False, 'macros': [
                 {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (42, 127)]})
             failure = log / f'expected-feedback-{bit}.log'
-            previous = (out / 'assembly.lock.json').read_bytes()
-            try:
-                run([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}',
-                     'REFERENCE_PLL=0'], root, failure, 180)
-            except MacroError:
-                detail = failure.read_text()
-                if 'UNOPTFLAT' not in detail or f'MacroIoLint.io_in[{bit}]' not in detail:
-                    raise
-                assert (out / 'assembly.lock.json').read_bytes() == previous
-            else:
-                raise AssertionError(f'same-pin combinational feedback escaped lint on bit {bit}')
-    print('KIT INTEGRATION PASS: single export, repeated slots, feedback rejection, user and shared PLL pads')
+            expect_feedback([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}',
+                             'REFERENCE_PLL=0'], failure, bit, out / 'assembly.lock.json')
+    print('KIT INTEGRATION PASS: single export, repeated slots, RTL and netlist feedback rejection, user and shared PLL pads')
 
 
 if __name__ == '__main__':

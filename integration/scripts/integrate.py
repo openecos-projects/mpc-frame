@@ -518,10 +518,9 @@ def lint_candidate(root, candidate, entries, verilator, timeout):
     logs = root / 'build/logs'
     logs.mkdir(parents=True, exist_ok=True)
     logs = Path(tempfile.mkdtemp(prefix='lint-', dir=logs))
-    # A packed bidirectional bus can look cyclic even when the input and
-    # output pins are disjoint. Check the unsuppressed bit-level path once
-    # per distinct RTL cell before allowing the packed-harness exception.
-    cells = {e['uid']: e['cell'] for e in entries if e['view'] == 'rtl'}
+    # Each UID has exactly one selected view. Lint that view, including bare
+    # netlists, before applying the packed-bus exceptions to FrameTop alone.
+    cells = {e['uid']: e['cell'] for e in entries}
     for uid, cell in cells.items():
         run([*common, '--top-module', 'MacroIoLint', f'-DFRAME_LINT_DUT={cell}',
              *files, str(controls / 'MacroIoLint.sv')], root, logs / f'io-{uid}.log', timeout)

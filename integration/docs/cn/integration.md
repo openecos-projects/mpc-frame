@@ -35,6 +35,8 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 
 `make integrate` 按清单解析制品，生成候选文件，检查联合定义和顶层 lint，再运行随包边界测试。全部通过后替换组装目录。失败时保留上次组装，检查日志见 `build/logs/` 和 `build/macro-tests/`。命令不会改写输入清单。
 
+`make lint`、`make integrate` 和 `make tapeout-export` 在顶层检查前，对每个 UID 实际选用的 RTL 或信号网表做一次逐引脚组合反馈检查。只有网表时也会执行。允许 `io_in[2]` 单向驱动 `io_out[1]`。如果输出使能时 `io_out[1]` 经组合逻辑依赖 `io_in[1]`，即使测试未触发该条件，检查也会报错。可在 `build/logs/lint-*/io-<UID>.log` 查看反馈路径。
+
 | 配置项 | 默认与用途 |
 | --- | --- |
 | `macros` | 必填；空数组表示没有用户宏 |
@@ -71,7 +73,7 @@ RTL 视图只在构建副本中隔离内部 module、interface 和 package。顶
 
 生成内容位于 `build/assembly/`：`FrameMacroInstances.svh` 直接实例化宏；`simulation.f` 包含选定视图和功能模型；`synthesis.f` 对网表宏使用黑盒接口；`assembly.lock.json` 记录实际槽位、版本、cell、视图、参考固件频率、[共享 PLL](pll.md) 版本及库摘要，自动生成，无需填写。文件清单使用 `-F`，路径相对清单自身。
 
-`make assemble` 仅生成上述组装文件，`make lint` 仅生成并检查顶层，`make assembly-test` 仅测试当前配置中的宏，`make macro-test ARTIFACT=<完整摘要>` 单独测试已保存制品。这些是排查问题的入口；日常使用 `make integrate`。框架维护使用 `make regression`，工艺绑定或交付工具变更还需 `make technology-test`。
+`make assemble` 仅生成上述组装文件，`make lint` 运行逐引脚和顶层检查，`make assembly-test` 仅测试当前配置中的宏，`make macro-test ARTIFACT=<完整摘要>` 单独测试已保存制品。日常使用 `make integrate`。框架维护使用 `make regression`，工艺绑定或交付工具变更还需 `make technology-test`。
 
 普通顶层 lint 的 slot 0 使用轻量 reference 占位。完整 reference 仿真使用 `make reference-test`；正式 CX55 逻辑交付使用 `make tapeout-export`，自动包含真实 reference、工艺 IO、ICG、功能模型和约束模板，见 [CX55 顶层交付](tapeout.md)。
 
