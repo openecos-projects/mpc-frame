@@ -6,7 +6,7 @@
 
 ## 联合开发
 
-[common.mk](../../mk/common.mk) 的 `KIT_COMMIT` 指定完整 SHA。`make setup` 查找含该提交的 `../mpc-user-kit`，从其 Git 历史安装固定版本。找不到时从 GitHub 获取同一提交。显式使用 `make setup MACRO_TOOLS=../mpc-user-kit` 可试验未提交代码。`make kit-test` 始终从固定提交提取模板。
+[common.mk](../../mk/common.mk) 的 `KIT_COMMIT` 指定完整 SHA。`make setup` 优先从 `../mpc-user-kit` 安装该提交。若相邻仓库是浅克隆且含该提交，安装脚本用 `git archive` 提取该提交的文件，忽略工作区修改和未跟踪文件，安装结束时清理临时归档。相邻仓库缺失或不含该提交时，从 GitHub 获取同一提交。显式使用 `make setup MACRO_TOOLS=../mpc-user-kit` 可试验未提交代码。`make kit-test` 始终从固定提交提取模板。
 
 ## 发布检查
 

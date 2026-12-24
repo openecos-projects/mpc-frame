@@ -6,7 +6,7 @@
 
 ## Joint development
 
-`KIT_COMMIT` in [common.mk](../../mk/common.mk) pins a full SHA. `make setup` installs that Git commit from `../mpc-user-kit` if available, otherwise from GitHub. Use `make setup MACRO_TOOLS=../mpc-user-kit` explicitly to test uncommitted changes. `make kit-test` always extracts the pinned template.
+`KIT_COMMIT` in [common.mk](../../mk/common.mk) pins a full SHA. `make setup` installs that commit from `../mpc-user-kit` when available. For a shallow clone containing the commit, setup uses `git archive` to extract the pinned files, ignores local edits and untracked files, and removes the temporary archive on exit. If the sibling or commit is missing, setup uses GitHub. Use `make setup MACRO_TOOLS=../mpc-user-kit` explicitly to test uncommitted changes. `make kit-test` always extracts the pinned template.
 
 ## Release checks
 
