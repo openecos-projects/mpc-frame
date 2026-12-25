@@ -95,11 +95,18 @@ endmodule
     result, = read_json(lock)['validation']['artifacts'].values()
     assert result['views_tested'] == ['netlist', 'rtl']
 
+    # Input 2 selects two byte values. Bit 2 is always undriven and no
+    # output bit is read back, even if the tool groups the entire mux.
+    netlist.write_text(good.replace("107'b0, io_in[2], q0", "101'b0, io_in[2] ? 8'hf0 : 8'h0b")
+                           .replace("{107'b0, enable, enable}", "reset ? 109'b0 : 109'hfb"))
+    bare = {'slot': 13, 'cell': 'MacroTop', 'uid': uid, 'netlist': netlist.name}
+    write_json(plan, {'reference': False, 'macros': [bare]})
+    run([*options, 'integrate'], pll.ROOT, log / 'netlist-mux.log', 360)
+
     # The template smoke test never asserts input 3. The mapped view must
     # still reject this conditional feedback, even without a test archive.
     netlist.write_text(good.replace('io_in[2]', 'io_in[3] ? ~io_in[1] : io_in[2]'))
-    for kind, entry in [('paired', entries[0]),
-                        ('bare', {'slot': 13, 'cell': 'MacroTop', 'uid': uid, 'netlist': netlist.name})]:
+    for kind, entry in [('paired', entries[0]), ('bare', bare)]:
         write_json(plan, {'reference': False, 'macros': [entry]})
         for action in ('integrate', 'tapeout-export'):
             failure = log / f'expected-feedback-{kind}-{action}.log'

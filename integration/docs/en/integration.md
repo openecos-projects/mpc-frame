@@ -8,6 +8,8 @@ The macro contract is [`mpc109-v1`](io-map.md). Declare `io_in`, `io_out` and `i
 
 For a format 3 RTL submission, the frame reads RTL sources, include paths and defines from `source/macro.json`. It expands the snapshot with `SYNTHESIS=1` and compares it against `rtl/design.sv`. If they differ, select the synthesis branch in the Kit, retest and export again. A standalone signal netlist needs no RTL snapshot.
 
+RTL, benches and returned netlists must be self-contained. Preflight and assembly reject `$readmemh` and `$readmemb` because the package does not carry external initialization files. Use SystemVerilog constants or a `case` statement for ROM contents.
+
 Each supplied test must exercise reset, keep all 109 bits of `dut.io_oe` low throughout reset and call `$finish` after the last successful check. Enabling an output during reset, omitting reset coverage or running out of events before completion fails the test for both RTL and returned netlists.
 
 Declare `bit test_passed;` in the test top and set it to 1 after the last check, before `$finish;`. Macro RTL and returned netlists must not call `$finish`, `$finish_and_return`, `$stop` or `$exit`. The frame rebuilds format 3 tests without inheriting `rtl.defines.SYNTHESIS` and compares each expanded test with its archived copy. If the completion flag is missing or the tests differ, retest and export with the pinned Kit.
@@ -44,6 +46,8 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 `make integrate` resolves artifacts, checks joint definitions, lints a candidate assembly and runs the supplied boundary tests. Only a successful run replaces the assembly directory. On failure the previous assembly remains available. See `build/logs/` and `build/macro-tests/` for diagnostics. The input plan stays unchanged.
 
 Before top-level lint, `make lint`, `make integrate` and `make tapeout-export` check each UID's selected RTL or signal netlist once for combinational feedback on individual pins. This also covers netlists supplied without a test archive. A one-way path from `io_in[2]` to `io_out[1]` is valid. A combinational path from `io_in[1]` back to the enabled output on pin 1 can fail lint even if the tests never activate that path. See `build/logs/lint-*/io-<UID>.log` for diagnostics.
+
+The check uses elaborated input references to identify possible readback paths. Dynamic indices, whole-bus connections and unresolved selects keep all pins in the check.
 
 | Field | Default and purpose |
 | --- | --- |

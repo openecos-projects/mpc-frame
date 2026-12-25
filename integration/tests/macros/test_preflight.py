@@ -57,6 +57,24 @@ class PreflightTest(unittest.TestCase):
         self.assertIn('1..31', report)
         self.assertIn('passed=1, warnings=0, failed=5', report)
 
+    def test_recheck_memory_dependencies_in_archives_and_netlists(self):
+        entries = []
+        for slot, name in enumerate(('rtl/design.sv', 'tests/tb.sv'), 1):
+            user = self.root / f'user-{slot}'
+            fixture(user, str(slot) * 32, slot)
+            source = user / name
+            source.write_text(source.read_text() + 'module Init; reg mem [0:1]; '
+                              'initial $readmemh("table.hex", mem); endmodule\n')
+            # Model a structurally intact archive from an unchecked producer.
+            with patch('mpc_macro.svtools.check_source_tasks'):
+                path = export_rtl(user, *prepare(user))
+            entries.append({'slot': slot, 'rtl_export': path.relative_to(self.root).as_posix()})
+        path = self.root / 'design.v'
+        path.write_text(path.read_text().replace('endmodule', 'reg mem [0:1]; '
+                                                  'initial $readmemb("bits", mem); endmodule'))
+        report = self.inspect([*entries, self.netlist], False)
+        self.assertEqual(report.count('external memory data'), 3, report)
+
     def test_repeated_artifact_and_mixed_revisions(self):
         one = self.submission(1, 'a' * 32)
         self.inspect([one, {**one, 'slot': 31}], True)

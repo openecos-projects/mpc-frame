@@ -8,6 +8,8 @@
 
 导入格式 3 的 RTL 包时，框架从 `source/macro.json` 读取 RTL 源文件、头文件路径和编译宏，按 `SYNTHESIS=1` 重新展开并与 `rtl/design.sv` 比较。结果不一致时，请在 Kit 中确认综合分支并重新测试、导出。仅提供信号网表时无需 RTL 快照。
 
+RTL、测试台和返回网表必须自包含。预检和组装会拒绝 `$readmemh`、`$readmemb`，因为外部初始化文件不随制品交付。请用 SystemVerilog 常量或 `case` 表达 ROM 内容。
+
 随包测试必须至少一次在复位有效时让全部 109 位 `dut.io_oe` 为零，并在所有检查通过后调用 `$finish`。复位期间使能任何输出、未覆盖复位或事件队列提前耗尽都会导致复测失败。RTL 和返回网表共用该检查。
 
 测试顶层须声明 `bit test_passed;`，最后一项检查通过后置 1，再调用 `$finish;`。用户 RTL 和返回网表不得调用 `$finish`、`$finish_and_return`、`$stop` 或 `$exit`。格式 3 归档的测试台会在不继承 `rtl.defines.SYNTHESIS` 的条件下重新展开，与随包测试逐项比对。若缺少完成标志或测试内容不符，请用固定版本的 Kit 重新测试并导出。
@@ -44,6 +46,8 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 `make integrate` 按清单解析制品，生成候选文件，检查联合定义和顶层 lint，再运行随包边界测试。全部通过后替换组装目录。失败时保留上次组装，检查日志见 `build/logs/` 和 `build/macro-tests/`。命令不会改写输入清单。
 
 `make lint`、`make integrate` 和 `make tapeout-export` 在顶层检查前，对每个 UID 实际选用的 RTL 或信号网表做一次逐引脚组合反馈检查。只有网表时也会执行。允许 `io_in[2]` 单向驱动 `io_out[1]`。如果输出使能时 `io_out[1]` 经组合逻辑依赖 `io_in[1]`，即使测试未触发该条件，检查也会报错。可在 `build/logs/lint-*/io-<UID>.log` 查看反馈路径。
+
+检查依据展开后的输入引用确定回读位。动态下标、整条总线传递或无法确定的位选会保留全部引脚的检查。
 
 | 配置项 | 默认与用途 |
 | --- | --- |

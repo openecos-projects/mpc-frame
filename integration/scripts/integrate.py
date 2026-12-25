@@ -40,6 +40,8 @@ def libraries(root: Path, config: Path) -> LibrarySet:
                          "expected mpc109-v1 format 3. Run make setup to install the pinned Kit.")
     if not hasattr(svtools, "test_group") or not hasattr(macro_contract, "validate_tests"):
         raise MacroError("installed User Kit lacks boundary and view validation. Run make setup.")
+    if not hasattr(svtools, "check_source_tasks") or not hasattr(svtools, "io_read_mask"):
+        raise MacroError("installed User Kit lacks memory and pad checks. Run make setup.")
     raw = read_json(config)
     fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
     if not isinstance(raw["libraries"], list):
@@ -611,9 +613,15 @@ def lint_candidate(root, candidate, entries, verilator, timeout):
     logs = Path(tempfile.mkdtemp(prefix='lint-', dir=logs))
     # Each UID has exactly one selected view. Lint that view, including bare
     # netlists, before applying the packed-bus exceptions to FrameTop alone.
-    cells = {e['uid']: e['cell'] for e in entries}
-    for uid, cell in cells.items():
-        run([*common, *io_lint_args(cell), *files], root, logs / f'io-{uid}.log', timeout)
+    models = sorted(candidate.glob('library-*.sv'))
+    by_uid = {entry['uid']: entry for entry in entries}
+    for uid, entry in by_uid.items():
+        if entry['view'] == 'rtl':
+            source = candidate / f'rtl-{uid}.sv'
+        else:
+            source = entry['directory'] / entry['metadata']['views']['netlist']
+        args = io_lint_args(entry['cell'], source, models)
+        run([*common, *args, *files], root, logs / f'io-{uid}.log', timeout)
     run([*common, str(controls / 'frame_io.vlt'), '--top-module', 'FrameTop', *files],
         root, logs / 'lint.log', timeout)
 
