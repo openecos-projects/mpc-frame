@@ -14,10 +14,11 @@ module FrameTop (
   localparam int IO_WIDTH = 94;
   localparam int DESIGN_COUNT = 32;
   localparam int DESIGN_ID_WIDTH = 5;
+  localparam int CONFIG_WIDTH = 13 + DESIGN_ID_WIDTH;
   localparam int PAYLOAD_WIDTH = IO_WIDTH;
 
-  wire [17:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
-  wire [17:0] pin_profile;
+  wire [CONFIG_WIDTH-1:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
+  wire [CONFIG_WIDTH-1:0] pin_profile;
   wire enable_manager, rx, tx, cpu_tx;
   wire frame_clock;
   wire frame_reset;
@@ -25,7 +26,7 @@ module FrameTop (
 `ifdef FRAME_CX55
   FrameClockPad u_frame_clock_pad (.pad(clock), .clock(frame_clock));
   FrameInputPad u_reset_pad (.pad(reset), .value(frame_reset));
-  for (genvar i = 0; i < $bits(cfg_pads); i++) begin : g_cfg
+  for (genvar i = 0; i < CONFIG_WIDTH; i++) begin : g_cfg
     FrameInputPad u_cfg_pad (.pad(cfg_pads[i]), .value(pin_profile[i]));
   end
   FrameInputPad u_mgmt_en (.pad(mgmt_en), .value(enable_manager));

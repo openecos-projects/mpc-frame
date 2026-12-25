@@ -12,7 +12,7 @@ module FrameTechnologyTb;
   assign user_io[15] = data;
   assign user_io[16] = 1'b0;
   assign user_io[7] = force_conflict ? 1'b0 : 1'bz;
-  wire [12:0] straps = 13'd0;
+  logic [12:0] straps = 13'd0;
   wire mgmt_tx;
   FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
     .slot_sel(select), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
@@ -46,6 +46,15 @@ module FrameTechnologyTb;
         $bits({dut.clock, dut.reset, dut.slot_sel, dut.pll_en, dut.pll_bp, dut.pll_n,
                dut.pll_select, dut.pll_od, dut.mgmt_en, dut.mgmt_rx, dut.mgmt_tx, dut.user_io}) != 117)
       $fatal(1, "FrameTop pin count mismatch");
+    // Check each physical input path while reset keeps the slot clocks off.
+    for (int i = 0; i < 18; i++) begin
+      @(negedge clock);
+      {straps, select} = 18'b1 << i;
+      #1;
+      if (dut.pin_profile !== (18'b1 << i))
+        $fatal(1, "configuration pad %0d did not reach the controller", i);
+    end
+    straps = 0;
     select_slot(1);
     if (user_io[9:7] !== 3'b111) $fatal(1, "9TSVT flip-flop / 9TLVT and 9THVT inverters");
     if (dut.payload_in[2:0] !== 3'b111) $fatal(1, "driven pad readback disabled");
