@@ -30,10 +30,10 @@ Install pyserial and use [host.py](../../management/host.py). Wait for each resp
 python3 -m pip install pyserial
 python3 integration/management/host.py /dev/ttyUSB0 status
 python3 integration/management/host.py /dev/ttyUSB0 stop
-python3 integration/management/host.py /dev/ttyUSB0 start 0 32,0,3
+python3 integration/management/host.py /dev/ttyUSB0 start 0 100
 ```
 
-Choose `direct`, `bp` or decimal `N,SELECT,OD`. Avoid wiring DTR or RTS to trigger unintended board reset on open. Use a trusted host. The protocol has no authentication. On timeout check status before retrying or use the hardware mask.
+Choose `direct` (50 MHz), `bp` (25 MHz), a MHz value from `100`, `150`, `200`, `250`, `300`, `350`, `400`, or a [matching decimal tuple](pll.md) `N,SELECT,OD`. Avoid wiring DTR or RTS to trigger unintended board reset on open. Use a trusted host. The protocol has no authentication. On timeout check status before retrying or use the hardware mask.
 
 ## Wire protocol
 

@@ -30,10 +30,10 @@
 python3 -m pip install pyserial
 python3 integration/management/host.py /dev/ttyUSB0 status
 python3 integration/management/host.py /dev/ttyUSB0 stop
-python3 integration/management/host.py /dev/ttyUSB0 start 0 32,0,3
+python3 integration/management/host.py /dev/ttyUSB0 start 0 100
 ```
 
-频率参数可选 `direct`、`bp` 或十进制 `N,SELECT,OD`。串口连接时避免用 DTR 或 RTS 意外触发板级复位。链路无认证，应接可信主机。超时后先核对实际状态，必要时使用硬件屏蔽。
+频率参数支持 `direct`（50 MHz）、`bp`（25 MHz）、以 MHz 为单位的 `100`、`150`、`200`、`250`、`300`、`350`、`400`，或[对应的十进制整数参数](pll.md) `N,SELECT,OD`。串口连接时避免用 DTR 或 RTS 意外触发板级复位。链路无认证，应接可信主机。超时后先核对实际状态，必要时使用硬件屏蔽。
 
 ## 线协议
 

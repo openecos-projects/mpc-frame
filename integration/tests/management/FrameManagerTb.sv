@@ -86,6 +86,12 @@ module FrameManagerTb;
     command(32'h20000000,32'h10000002);
     command(32'h10080000,32'h80000);
     command(32'h20000000,32'h10000002);
+    // Valid VCO, unsupported output. A raw UART frame bypasses host checks.
+    command(32'h10085380,32'h85380); // 20,1,3 -> 125 MHz
+    command(32'h20000000,32'h10000002);
+    command(32'h10089080,32'h89080); // 36,0,1 -> 450 MHz
+    command(32'h20000000,32'h10000002);
+    if (dut.claimed !== 0) $fatal(1,"off-grid request took ownership");
     check_slot(0,20);
     command(32'h10088180,32'h88180);
     check_slot(0,20);

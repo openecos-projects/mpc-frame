@@ -23,10 +23,12 @@ module UserPllTb #(
   assign user_io[7] = drive_ref ? 1'b1 : 1'bz;
   assign user_io[12] = drive_ref ? 1'b0 : 1'bz;
   assign user_io[72:60] = drive_inputs ? pattern : 13'bz;
-  wire mgmt_tx;
+  localparam int TICKS = 434;
+  logic mgmt_en = 0;
+  `include "Host.svh"
   FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
     .slot_sel(id), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
-    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(mgmt_en), .mgmt_rx(mgmt_rx), .mgmt_tx(mgmt_tx));
   always #10 clock = !clock;
 
   int current = -1, edges = 0;
@@ -110,10 +112,47 @@ module UserPllTb #(
     $display("USER SLOT %0d PASS straps %h period %f ns", slot, value, ns);
   endtask
 
-  // Sweep the complete strap space once. Use the VCO equation as an
-  // independent oracle for the RTL's per-SELECT range checks.
+  // Exercise the same exported user design via the package UART, then
+  // recover on the hardwired board clock without CPU participation.
+  task automatic uart_user;
+    isolated(2, DIRECT);
+    mgmt_en = 1;
+    repeat (250) @(negedge clock);
+    command(32'h10088081,32'h88081); // 400 MHz, slot 1
+    if (dut.selection_valid !== 0 || dut.payload_oe !== 0) $fatal(1, "premature takeover");
+    current = 1;
+    drive_user = 1;
+    period = 2.5;
+    edges = 0;
+    command(32'h20000000,32'h88081);
+    if (dut.selection_valid !== 1 || dut.pll_config !== 13'h1101 || edges < 100 ||
+        user_io[8] !== 1'b1) $fatal(1, "UART user clock or IO");
+    id = 1;
+    repeat (3) @(negedge clock);
+    mgmt_en = 0;
+    wait (dut.isolate === 1);
+    @(negedge clock);
+    if (dut.payload_oe !== 0) $fatal(1, "manual mask failed to isolate user");
+    period = 20;
+    edges = 0;
+    repeat (50) @(negedge clock);
+    if (dut.selection_valid !== 1 || dut.pll_enable !== 0 || edges < 10 ||
+        user_io[8] !== 1'b1) $fatal(1, "hardwired user recovery");
+    $display("USER UART PASS slot 1, 400 MHz takeover and 50 MHz recovery");
+  endtask
+
+  // Compare before division so fractional outputs cannot pass by truncation.
+  function automatic bit legal_tuple(input int n, sel, od);
+    int vco;
+    vco = 25 * n * (1 + sel);
+    if (n < 17 || vco < 500 || vco > 1200) return 0;
+    for (int mhz = 100; mhz <= 400; mhz += 50)
+      if (vco == (mhz << od)) return 1;
+    return 0;
+  endfunction
+
   task automatic check_decode;
-    int n, vco, legal;
+    int legal;
     logic expected;
     @(negedge clock);
     reset = 1;
@@ -125,17 +164,15 @@ module UserPllTb #(
       id = word[6:0];
       straps = word[12:0];
       repeat (2) @(negedge clock);
-      n = word[10:3];
-      vco = 25 * n * (word[2] ? 2 : 1);
-      expected = word[12:11] == 2'b10 && n >= 17 && vco >= 500 && vco <= 1200;
+      expected = word[12:11] == 2'b10 && legal_tuple(word[10:3], word[2], word[1:0]);
       if (expected) legal++;
       if (dut.design_id !== id || dut.pll_config !== straps || dut.direct !== !word[12] ||
           dut.bypass !== (&word[12:11]) || dut.multiply !== expected ||
           dut.payload_oe !== 0 || dut.pll_enable !== 0 || dut.design_clock !== 0 ||
           dut.design_reset !== '1) $fatal(1, "strap decode %h", straps);
     end
-    if (legal != 148) $fatal(1, "valid tuple count %d", legal);
-    $display("STRAP DECODE PASS 8192 words, 148 legal multiplier tuples");
+    if (legal != 13) $fatal(1, "valid tuple count %d", legal);
+    $display("STRAP DECODE PASS 8192 words, 13 legal multiplier tuples");
   endtask
 
   initial begin
@@ -148,6 +185,11 @@ module UserPllTb #(
     isolated(1, {2'b10, 8'd49, 1'b0, 2'd3});
     isolated(1, {2'b10, 8'd16, 1'b1, 2'd2});
     isolated(1, {2'b10, 8'd25, 1'b1, 2'd2});
+    isolated(1, {2'b10, 8'd20, 1'b0, 2'd3}); // 62.5 MHz
+    isolated(1, {2'b10, 8'd20, 1'b1, 2'd3}); // 125 MHz
+    isolated(1, {2'b10, 8'd17, 1'b1, 2'd2}); // 212.5 MHz
+    isolated(1, {2'b10, 8'd36, 1'b0, 2'd1}); // 450 MHz
+    isolated(1, {2'b10, 8'd24, 1'b1, 2'd0}); // 1200 MHz
     isolated(1, 13'bz);
     isolated(1, {FAST[12:2], 2'bxx});
     if (HAS_SLOT7) user_test(7, DIRECT, 20);
@@ -163,13 +205,14 @@ module UserPllTb #(
     release dut.pll_source;
     repeat (60) @(negedge clock);
     if (dut.selection_valid !== 0 || dut.design_clock !== 0) $fatal(1, "fault not sticky");
-    user_test(1, {2'b10, 8'd20, 1'b0, 2'd3}, 16);
-    user_test(1, {2'b10, 8'd17, 1'b1, 2'd2}, 40.0/8.5);
-    user_test(1, {2'b10, 8'd48, 1'b0, 2'd1}, 10.0/6);
-    user_test(1, {2'b10, 8'd24, 1'b1, 2'd0}, 10.0/12);
-    user_test(1, {2'b10, 8'd32, 1'b0, 2'd0}, 1.25);
+    user_test(1, {2'b10, 8'd24, 1'b0, 2'd2}, 1000.0/150);
+    user_test(1, {2'b10, 8'd32, 1'b0, 2'd2}, 5);
+    user_test(1, {2'b10, 8'd20, 1'b1, 2'd2}, 4);
+    user_test(1, {2'b10, 8'd24, 1'b1, 2'd2}, 1000.0/300);
+    user_test(1, {2'b10, 8'd28, 1'b0, 2'd1}, 1000.0/350);
+    user_test(1, {2'b10, 8'd32, 1'b0, 2'd1}, 2.5);
     repeat (100) @(negedge clock);
-    if (!dut.selection_valid) $fatal(1, "800 MHz activity aliased");
+    if (!dut.selection_valid) $fatal(1, "400 MHz activity aliased");
     if (HAS_SLOT127) user_test(127, FAST, 10);
     if (HAS_REFERENCE) begin
       select_slot(0, REF_PLL ? FAST : DIRECT, REF_PLL ? 10 : 20);
@@ -185,10 +228,12 @@ module UserPllTb #(
       for (int sel = 0; sel < 2; ++sel)
         for (int n = sel ? 17 : 20; n <= (sel ? 24 : 48); ++n)
           for (int od = 0; od < 4; ++od)
-            user_test(1, {2'b10, n[7:0], sel[0], od[1:0]},
-                      40.0 * (1 << od) / (n * (sel + 1)));
-      $display("MULTIPLIER SWEEP PASS 148 periods");
+            if (legal_tuple(n, sel, od))
+              user_test(1, {2'b10, n[7:0], sel[0], od[1:0]},
+                        40.0 * (1 << od) / (n * (sel + 1)));
+      $display("MULTIPLIER SWEEP PASS 13 tuples across 7 frequencies");
       check_decode();
+      uart_user();
     end
     $display("USER PLL PASS");
     $finish;

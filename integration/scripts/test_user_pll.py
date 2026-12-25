@@ -59,6 +59,7 @@ def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=
                   DRIVE_HIGH_PINS=outputs)
     binary = log / f'{label}.vvp'
     run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
+         '-I', str(root / 'integration/tests/management'),
          *(f'-PUserPllTb.{k}={int(v)}' for k, v in params.items()), '-o', str(binary),
          '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
         handoff, log / f'{label}-compile.log', 180)
@@ -67,6 +68,7 @@ def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=
     assert 'BUS CONFLICT' not in output, output
     if not slot7 and not reference:
         assert 'STRAP DECODE PASS' in output and 'MULTIPLIER SWEEP PASS' in output
+        assert 'USER UART PASS' in output
     assert 'USER PLL PASS' in output
     assert 'WARNING: checks/apb4_rcu.sv' not in output, output
 

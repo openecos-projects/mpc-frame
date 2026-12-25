@@ -11,28 +11,31 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "ada5bed6c7997c6737af173830a23ab1b43caf19"
 REPO = "openecos-projects/ics55_ecos_pll"
+MODEL = "verilog/PLL_TOP.behavioral.v"
 MANIFEST = ROOT / "integration/technology/cx55/pll.sha256"
 FILES = {name: sha for sha, name in (line.split() for line in MANIFEST.read_text().splitlines())}
 
 
 def timing_profile():
-    """Select the CKOUT1 constraint only. Straps always control the silicon."""
+    """Constrain CKOUT1 to a frequency selectable by the pins and UART."""
     spec = os.getenv("PLL_TIMING", "32,0,3")
     if spec == "bp":
         return {"bp": True, "hz": 25000000}
     try:
         n, select, od = map(int, spec.split(","))
-        if (select in (0, 1) and od in range(4) and n >= 17
-                and 20 <= n * (1 + select) <= 48):
+        vco = 25 * n * (1 + select)
+        if (select in (0, 1) and od in range(4) and n >= 17 and 500 <= vco <= 1200
+                and vco in range(100 << od, 401 << od, 50 << od)):
             return {"bp": False, "n": n, "select": select, "od": od,
-                    "hz": 25000000 * n * (1 + select) // (1 << od)}
+                    "hz": (vco >> od) * 1000000}
     except ValueError:
         pass
-    raise ValueError("PLL_TIMING must be bp or a valid N,SELECT,OD tuple at 25 MHz")
+    raise ValueError("PLL_TIMING must be bp or a valid N,SELECT,OD tuple for 100..400 MHz in 50 MHz steps")
 
 
-def verify(directory):
-    for name, expected in FILES.items():
+def verify(directory, views=None):
+    for name in (FILES if views is None else views):
+        expected = FILES[name]
         path = directory / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"missing or mismatched PLL_V02p2 view {path}, see make pll-setup")

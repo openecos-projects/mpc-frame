@@ -58,8 +58,8 @@ module MappedReferenceTb;
     pin_reset(1,0,13'h1800);
     boot(40);
     // Exercise the dedicated N, SELECT and OD pads with a non-default VCO.
-    pin_reset(0,0,{2'b10,8'd20,1'b1,2'd3});
-    boot(8);
+    pin_reset(0,0,{2'b10,8'd20,1'b1,2'd2});
+    boot(4);
     pin_reset(0,127,0);
     repeat (20) @(negedge clock);
     if (user_io[11:8] !== 4'bzzzz || slot_clock !== 0) $fatal(1,"empty hardwired slot");

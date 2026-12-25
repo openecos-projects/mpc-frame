@@ -14,7 +14,8 @@ def main():
     from host import Manager, encode, crc8, STATUS
 
     for slot, setting in [(128, 'direct'), (-1, 'bp'), (0, '19,0,0'), (0, '25,1,3'),
-                          (1, '32,0,4'), (2, '32,2,0')]:
+                          (1, '32,0,4'), (2, '32,2,0'), (0, '125'), (0, '450'),
+                          (0, '20,1,3'), (0, '36,0,1'), (0, '17,1,2'), (0, '24,1,0')]:
         try:
             encode(slot, setting)
         except ValueError:
@@ -42,8 +43,10 @@ def main():
 
         try:
             host = Manager(transfer)
-            for mode, expected in [('32,0,3', 0x88180), ('direct', 0),
-                                   ('bp', 0xc0000), ('20,1,2', 0x85300)]:
+            for mode, expected in [('100', 0x88180), ('150', 0x86100), ('200', 0x88100),
+                                   ('250', 0x8a100), ('300', 0x86080), ('350', 0x87080),
+                                   ('400', 0x88080), ('direct', 0), ('bp', 0xc0000),
+                                   ('20,1,2', 0x85300)]:
                 profile = host.start(0, mode)
                 assert profile == expected, hex(profile)
                 host.stop()

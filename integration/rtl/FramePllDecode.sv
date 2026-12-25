@@ -1,10 +1,10 @@
-// 25 MHz reference, 500..1200 MHz VCO, N >= 17.
+// 25 MHz reference. Enumerate the legal {N, SELECT, OD} encodings so
+// fractional results cannot be rounded into an enabled output frequency.
 // Unused fields do not constrain direct or BP. Unknown required bits fail closed.
 module FramePllDecode (
   input wire [12:0] profile,
   output logic direct, bypass, multiply
 );
-  wire [7:0] n = profile[10:3];
   always_comb begin
     direct = 0;
     bypass = 0;
@@ -13,11 +13,20 @@ module FramePllDecode (
       1'b0: direct = 1;
       1'b1: case (profile[11])
         1'b1: bypass = 1;
-        1'b0: case (profile[1:0])
-          2'd0, 2'd1, 2'd2, 2'd3: begin
-            if ((!profile[2] && n >= 20 && n <= 48) ||
-                ( profile[2] && n >= 17 && n <= 24)) multiply = 1;
-          end
+        1'b0: case (profile[10:0])
+          {8'd32, 1'b0, 2'd3}: multiply = 1;  // 100 MHz
+          {8'd24, 1'b0, 2'd2},
+          {8'd48, 1'b0, 2'd3},
+          {8'd24, 1'b1, 2'd3}: multiply = 1;  // 150 MHz
+          {8'd32, 1'b0, 2'd2}: multiply = 1;  // 200 MHz
+          {8'd20, 1'b0, 2'd1},
+          {8'd40, 1'b0, 2'd2},
+          {8'd20, 1'b1, 2'd2}: multiply = 1;  // 250 MHz
+          {8'd24, 1'b0, 2'd1},
+          {8'd48, 1'b0, 2'd2},
+          {8'd24, 1'b1, 2'd2}: multiply = 1;  // 300 MHz
+          {8'd28, 1'b0, 2'd1}: multiply = 1;  // 350 MHz
+          {8'd32, 1'b0, 2'd1}: multiply = 1;  // 400 MHz
           default: ;
         endcase
         default: ;
