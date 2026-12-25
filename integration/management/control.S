@@ -25,6 +25,7 @@ poll:
     beq   x4, x6, status
     li    x6, 0x60000000
     beq   x4, x6, stop
+invalid:
     li    x7, 0x10000001
     j     reply
 stop:
@@ -32,6 +33,9 @@ stop:
     li    x7, 0
     j     reply
 stage:
+    # Reject slot numbers above 31 before touching the shadow register.
+    andi  x7, x4, 0x60
+    bnez  x7, invalid
     slli  x4, x4, 12
     srli  x4, x4, 12
     sw    x4, 0(x1)

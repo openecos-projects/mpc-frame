@@ -4,14 +4,14 @@ module FrameManagerTb;
   timeunit 1ns; timeprecision 1ps;
   parameter integer TICKS = 434;
   logic clock = 0, reset = 1, mgmt_en = 0;
-  logic [6:0] slot_sel = 0;
+  logic [4:0] slot_sel = 0;
   logic [12:0] pins = 0;
-  tri [72:0] user_io;
+  tri [93:0] user_io;
   always #10 clock = !clock;
   `include "Host.svh"
   // Prove that even opposite values on the former selector and PLL pads
   // have no influence on the selected clock or slot, including in reset.
-  assign user_io[6:0] = 7'd127;
+  assign user_io[6:0] = 7'h7f;
   assign user_io[72:60] = 13'h1fff;
   FrameTop dut(.pll_en(pins[12]), .pll_bp(pins[11]), .pll_n(pins[10:3]),
     .pll_select(pins[2]), .pll_od(pins[1:0]), .*);
@@ -20,7 +20,7 @@ module FrameManagerTb;
   task automatic check_slot(input logic [12:0] cfg, input time period);
     time stamp;
     if (dut.selection_valid !== 1 || dut.design_id !== 0 || dut.pll_config !== cfg ||
-        dut.design_reset !== ~128'd1 || user_io[7] !== 1'b1)
+        dut.design_reset !== ~32'd1 || user_io[7] !== 1'b1)
       $fatal(1,"wrong slot %0d cfg %h live %b", dut.design_id, dut.pll_config, dut.selection_valid);
     @(posedge dut.design_clock[0]); stamp = $time;
     @(posedge dut.design_clock[0]);
@@ -57,7 +57,7 @@ module FrameManagerTb;
   always @(negedge clock) begin
     if (!reset && dut.isolate && (dut.design_reset !== '1 || dut.payload_oe !== 0))
       $fatal(1,"slot not isolated");
-    if (!reset && dut.design_clock[127:1] !== 0) $fatal(1,"empty slot clock");
+    if (!reset && dut.design_clock[31:1] !== 0) $fatal(1,"empty slot clock");
   end
 
   initial begin
@@ -72,7 +72,7 @@ module FrameManagerTb;
     check_slot(0,20);
     mgmt_en = 1;
     repeat (250) @(negedge clock);
-    slot_sel = 127; pins = 13'h1800;
+    slot_sel = 31; pins = 13'h1800;
     // Truncation, bad stop bit and bad CRC must not write the mailbox.
     send_byte(8'ha5,1); send_byte(8'h10,1);
     repeat (TICKS*34) @(negedge clock);
@@ -82,7 +82,7 @@ module FrameManagerTb;
     send_frame({8'ha5,32'h60000000,~checksum(40'ha560000000)});
     if (dut.u_manager.pending !== 0 || dut.claimed !== 0) $fatal(1,"bad packet");
     command(32'h50000000,0);
-    command(32'h1000007f,127);
+    command(32'h1000001f,31);
     command(32'h20000000,32'h10000002);
     command(32'h10080000,32'h80000);
     command(32'h20000000,32'h10000002);

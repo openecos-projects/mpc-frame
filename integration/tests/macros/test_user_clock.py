@@ -30,8 +30,8 @@ class UserClockTest(unittest.TestCase):
         fixture(user, 'c' * 32, 23)
         path = export_rtl(user, *prepare(user)).relative_to(self.root).as_posix()
         one = {'slot': 1, 'rtl_export': path}
-        config, entries = self.resolve(dict(one, slot=127), one)
-        self.assertEqual([entry['slot'] for entry in entries], [1, 127])
+        config, entries = self.resolve(dict(one, slot=31), one)
+        self.assertEqual([entry['slot'] for entry in entries], [1, 31])
         self.assertEqual(entries[0]['artifact'], entries[1]['artifact'])
         self.assertNotIn('clock', entries[0])
         self.assertEqual(integrate.reference_hz(config, True), 100000000)
@@ -40,9 +40,9 @@ class UserClockTest(unittest.TestCase):
 
     def test_user_only_signal_netlist(self):
         (self.root / 'design.v').write_text("""module Chip(
-input wire clock, reset, input wire [72:0] io_in, output wire [72:0] io_out, io_oe);
+input wire clock, reset, input wire [93:0] io_in, output wire [93:0] io_out, io_oe);
 assign io_out = io_in;
-assign io_oe = 73'b0;
+assign io_oe = 94'b0;
 endmodule
 """)
         item = {'slot': 7, 'uid': 'a' * 32, 'cell': 'Chip', 'netlist': 'design.v'}

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pll
 import management
+from frame_io import IO_WIDTH, SLOT_COUNT, occupancy
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
@@ -33,9 +34,9 @@ class LibrarySet(dict):
 
 
 def libraries(root: Path, config: Path) -> LibrarySet:
-    if INTERFACE != "mpc73-v1" or ARTIFACT_FORMAT != 3:
+    if INTERFACE != "mpc94-v1" or ARTIFACT_FORMAT != 3:
         raise MacroError(f"installed User Kit provides {INTERFACE} format {ARTIFACT_FORMAT}, "
-                         "expected mpc73-v1 format 3. Run make setup to install the pinned Kit.")
+                         "expected mpc94-v1 format 3. Run make setup to install the pinned Kit.")
     raw = read_json(config)
     fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
     if not isinstance(raw["libraries"], list):
@@ -155,8 +156,8 @@ def read_plan(manifest: Path) -> dict:
 
 def slot_view(entry: dict) -> tuple[int, str]:
     if (not isinstance(entry, dict) or type(entry.get("slot")) is not int
-            or not 1 <= entry["slot"] <= 127):
-        raise MacroError("assembly slots must be unique integers in 1..127")
+            or not 1 <= entry["slot"] < SLOT_COUNT):
+        raise MacroError("assembly slots must be unique integers in 1..31")
     view = entry.get("view", "netlist" if "netlist" in entry else "rtl")
     if view not in ("rtl", "netlist"):
         raise MacroError("assembly view must be rtl or netlist")
@@ -221,7 +222,7 @@ def assembly(root: Path, manifest: Path, available: dict) -> tuple[dict, list, d
     config = read_plan(manifest)
     selections = [slot_view(entry) for entry in config["macros"]]
     if len({slot for slot, _ in selections}) != len(selections):
-        raise MacroError("assembly slots must be unique integers in 1..127")
+        raise MacroError("assembly slots must be unique integers in 1..31")
     store = root / "build/macros"
     store.mkdir(parents=True, exist_ok=True)
     result = {"format": 1, "reference": config["reference"], "slots": []}
@@ -259,8 +260,8 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
     for entry in config["slots"]:
         fields(entry, {"slot", "artifact", "view"}, {"slot", "artifact", "view"}, "slot")
         slot, identifier, view = entry["slot"], entry["artifact"], entry["view"]
-        if type(slot) is not int or not 1 <= slot <= 127 or slot in occupied:
-            raise MacroError("slots must be unique integers in 1..127; slot 0 is reserved")
+        if type(slot) is not int or not 1 <= slot < SLOT_COUNT or slot in occupied:
+            raise MacroError("slots must be unique integers in 1..31; slot 0 is reserved")
         if not isinstance(identifier, str) or not SHA.fullmatch(identifier):
             raise MacroError("artifact must be its full content SHA-256")
         if not isinstance(view, str) or view not in {"rtl", "netlist"}:
@@ -362,9 +363,8 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         occupied = {entry["slot"] for entry in entries}
         if config["reference"]:
             occupied.add(0)
-        mask = sum(1 << slot for slot in occupied)
         lines = ["// Generated private assembly; macro instances are direct children of FrameTop.",
-                 f"localparam logic [DESIGN_COUNT-1:0] DESIGN_PRESENT = 128'h{mask:032x};",
+                 f"localparam logic [DESIGN_COUNT-1:0] DESIGN_PRESENT = {occupancy(occupied)};",
                  "assign design_present = DESIGN_PRESENT;"]
         if config["reference"]:
             lines += ["ReferenceDesign0 u_reference (.clock(design_clock[0]), .reset(design_reset[0]),",
@@ -373,7 +373,7 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
             slot = entry["slot"]
             lines += [f"{entry['cell']} u_macro_{slot} (.clock(design_clock[{slot}]), .reset(design_reset[{slot}]),",
                       f"  .io_in(payload_in), .io_out(designs_io_out[{slot}]), .io_oe(designs_io_oe[{slot}]));"]
-        for slot in range(128):
+        for slot in range(SLOT_COUNT):
             if slot not in occupied:
                 lines += [f"assign designs_io_out[{slot}] = '0; assign designs_io_oe[{slot}] = '0;"]
         (staging / "FrameMacroInstances.svh").write_text("\n".join(lines) + "\n")
@@ -426,8 +426,8 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
                 sim.append(relative(path))
                 name = f"blackbox-{entry['uid']}.sv"
                 (staging / name).write_text(f"(* blackbox *) module {entry['cell']} (\n"
-                    "input wire clock, reset, input wire [72:0] io_in,\n"
-                    "output wire [72:0] io_out, io_oe); endmodule\n")
+                    f"input wire clock, reset, input wire [{IO_WIDTH-1}:0] io_in,\n"
+                    f"output wire [{IO_WIDTH-1}:0] io_out, io_oe); endmodule\n")
                 synth.append(name)
         for name, sources in (("simulation.f", sim), ("synthesis.f", synth)):
             (staging / name).write_text("\n".join(sources + [relative(root / "integration/rtl/FrameTop.sv")]) + "\n")

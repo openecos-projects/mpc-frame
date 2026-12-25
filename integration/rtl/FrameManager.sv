@@ -4,7 +4,7 @@ module FrameManager (
     input wire uart_rx,
     output wire uart_tx,
     output logic claimed,
-    input wire [127:0] present,
+    input wire [31:0] present,
     input wire selection_valid, pll_failed,
     output logic [19:0] active,
     output wire run_request
@@ -67,7 +67,8 @@ module FrameManager (
   wire direct, bypass, multiply;
   FramePllDecode check_profile (.profile(shadow[19:7]), .direct(direct),
     .bypass(bypass), .multiply(multiply));
-  wire allowed = staged && !enabled && drain == 0 && present[shadow[6:0]] &&
+  wire allowed = staged && !enabled && drain == 0 && shadow[6:5] == 0 &&
+                 present[shadow[4:0]] &&
                  (direct || bypass || multiply);
   wire [31:0] status = {24'd0, claimed, |drain, pll_failed, enabled, staged,
                         running[1], rejected, pending};

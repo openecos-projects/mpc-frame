@@ -13,7 +13,7 @@ def main():
     sys.path.insert(0, str(host_dir))
     from host import Manager, encode, crc8, STATUS
 
-    for slot, setting in [(128, 'direct'), (-1, 'bp'), (0, '19,0,0'), (0, '25,1,3'),
+    for slot, setting in [(32, 'direct'), (-1, 'bp'), (0, '19,0,0'), (0, '25,1,3'),
                           (1, '32,0,4'), (2, '32,2,0'), (0, '125'), (0, '450'),
                           (0, '20,1,3'), (0, '36,0,1'), (0, '17,1,2'), (0, '24,1,0')]:
         try:
@@ -22,6 +22,7 @@ def main():
             continue
         raise AssertionError((slot, setting))
 
+    assert encode(31, '100') == 0x8819f
     assert crc8(b'123456789') == 0xf4
     for data, error in [(b'', TimeoutError), (bytes(6), ValueError),
                         (b'\x5a' + bytes(5), ValueError)]:
@@ -51,7 +52,7 @@ def main():
                 assert profile == expected, hex(profile)
                 host.stop()
             try:
-                host.start(127)
+                host.start(31)
             except RuntimeError as exc:
                 assert '0x10000002' in str(exc), exc
             else:

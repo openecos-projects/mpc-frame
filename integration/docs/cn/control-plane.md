@@ -2,7 +2,7 @@
 
 [English](../en/control-plane.md) · [板级引脚](io-map.md) · [共享 PLL](pll.md)
 
-[FrameTop](../../rtl/FrameTop.sv) 使用一颗独立的 NPC 和片内只读固件。管理核工作在未门控的 50 MHz 板钟域，单独使用 `mgmt_rx` 和 `mgmt_tx`，与槽 0 固件、串口和地址空间隔离。它不占用设计槽位。用户宏始终只接 `clock`、`reset` 和三条 73 位 IO 总线。 默认组装只装载槽 0 的参考 SoC，用户宏列表为空。
+[FrameTop](../../rtl/FrameTop.sv) 使用一颗独立的 NPC 和片内只读固件。管理核工作在未门控的 50 MHz 板钟域，单独使用 `mgmt_rx` 和 `mgmt_tx`，与槽 0 固件、串口和地址空间隔离。它不占用设计槽位。用户宏始终只接 `clock`、`reset` 和三条 94 位 IO 总线。默认组装只装载槽 0 的参考 SoC，用户宏列表为空。
 
 ## 启动与优先级
 
@@ -39,7 +39,7 @@ python3 integration/management/host.py /dev/ttyUSB0 start 0 100
 
 UART 为 115200、8N1、空闲高，单字节低位先发，50 MHz 下每位 434 拍。单个请求和应答各 6 字节。请求头为 `A5`，应答头为 `5A`，随后是 32 位大端字和一个校验字节。CRC-8 覆盖前 5 字节，多项式 `0x07`，初值 0，无反射，无最终异或。停止位错误、校验错误或字节间空闲达到 32 位时间时丢弃未完成请求。一次仅允许一个未完成事务。
 
-配置字为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], slot_sel[6:0]}`，共 20 位。槽 0 的 100 MHz 配置字为 `0x88180`。
+配置字为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], 2'b00, slot_sel[4:0]}`，共 20 位。槽号范围为 0–31，位 6 和 5 保留为零。若任一保留位为 1，STAGE 返回 `0x10000001`，不修改暂存值。槽 0 的 100 MHz 配置字为 `0x88180`。
 
 | 命令字 | 语义与应答 |
 | --- | --- |

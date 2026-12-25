@@ -9,8 +9,8 @@ PRESETS = {'100': '32,0,3', '150': '24,0,2', '200': '32,0,2', '250': '40,0,2',
 
 def encode(slot, clock):
     """Accept direct, bp, a MHz preset or an exact N,SELECT,OD tuple."""
-    if not 0 <= slot < 128:
-        raise ValueError('slot must be 0..127')
+    if not 0 <= slot < 32:
+        raise ValueError('slot must be 0..31')
     if clock == 'direct':
         word = 0
     elif clock == 'bp':
@@ -22,6 +22,7 @@ def encode(slot, clock):
                 or vco % (50 << od) or not (100 << od) <= vco <= (400 << od)):
             raise ValueError('PLL output must be 100 to 400 MHz in 50 MHz steps with a valid VCO')
         word = 0x1000 | (n << 3) | (select << 2) | od
+    # Bits 6:5 are reserved. PLL fields occupy bits 19:7.
     return (word << 7) | slot
 
 

@@ -1,8 +1,8 @@
 // Synchronize and lock the design selector, then sequence clock and reset release.
 
 module FrameDesignControl #(
-  parameter int DESIGN_COUNT = 128,
-  parameter int DESIGN_ID_WIDTH = 7,
+  parameter int DESIGN_COUNT = 32,
+  parameter int DESIGN_ID_WIDTH = 5,
   parameter int RESET_RELEASE_CYCLES = 2
 ) (
   input  logic                       clock,

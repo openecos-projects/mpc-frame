@@ -10,7 +10,7 @@
 
 ## Release checks
 
-In a clean clone, select GitHub as the Kit source. Verify the installed revision and the `mpc73-v1` interface. Use one format 3 export for direct, BP and multiplied clocks. Check the reset protocol, handoff manifest, process models, target frequency and CI results in both repositories.
+In a clean clone, select GitHub as the Kit source. Verify the installed revision and the `mpc94-v1` interface. Use one format 3 export for direct, BP and multiplied clocks. Check the reset protocol, handoff manifest, process models, target frequency and CI results in both repositories.
 
 ```sh
 unset MACRO_TOOLS

@@ -9,6 +9,7 @@ import re
 
 import ecc_flow
 import management
+from frame_io import IO_PAD_BY_BIT, IO_WIDTH, SLOT_BITS
 
 
 def signals():
@@ -19,11 +20,11 @@ def signals():
         'mgmt_rx': ('u_mgmt_rx.u_pad', 'PDISDU', 'PAD'),
         'mgmt_tx': ('u_mgmt_tx.u_pad', 'PDBSDU', 'PAD'),
     }
-    config = [*(f'slot_sel_{i}' for i in range(7)), 'pll_od_0', 'pll_od_1', 'pll_select',
+    config = [*(f'slot_sel_{i}' for i in range(SLOT_BITS)), 'pll_od_0', 'pll_od_1', 'pll_select',
               *(f'pll_n_{i}' for i in range(8)), 'pll_bp', 'pll_en']
     for index, port in enumerate(config):
         pads[port] = (f'g_cfg[{index}].u_cfg_pad.u_pad', 'PDISDU', 'PAD')
-    for index in range(73):
+    for index in range(IO_WIDTH):
         pads[f'user_io_{index}'] = (f'g_frame_io[{index}].u_user_io_pad.u_pad', 'PDBSDU', 'PAD')
     return pads
 
@@ -72,8 +73,8 @@ def audit(project):
         raise ValueError('ECC summary changed')
     handoff = project / 'handoff'
     lock = json.loads((handoff / 'tapeout.lock.json').read_text())
-    if (lock['interface'] != 'mpc73-v1' or lock['management'] != management.CONTRACT
-            or lock['io_pad_by_bit'] != [(bit + 7) % 73 for bit in range(73)]):
+    if (lock['interface'] != 'mpc94-v1' or lock['management'] != management.CONTRACT
+            or lock['io_pad_by_bit'] != IO_PAD_BY_BIT):
         raise ValueError('unexpected management or user IO contract')
     for name, expected in lock['files'].items():
         if ecc_flow.digest(handoff / name) != expected:

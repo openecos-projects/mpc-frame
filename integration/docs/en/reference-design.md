@@ -34,6 +34,7 @@ The table covers 61 GPIOs and serial peripherals. Select slot 0 with `slot_sel=0
   | `user_io[18:15]` | QSPI PSRAM DQ[3:0] |
   | `user_io[50:19]` | GPIO0[31:0] |
   | `user_io[72:51]` | GPIO1[21:0] |
+  | `user_io[93:73]` | High impedance in slot 0 |
 
 These assignments are specific to slot 0. See [board pins](io-map.md) for the independent configuration ports.
 

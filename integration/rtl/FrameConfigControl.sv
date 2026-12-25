@@ -2,9 +2,10 @@
 // of firmware, UART traffic, and the state of the selected slot's clock.
 module FrameConfigControl (
   input wire clock, reset, mgmt_en, claimed, cpu_run,
-  input wire [19:0] pins, cpu_profile,
+  input wire [17:0] pins,
+  input wire [19:0] cpu_profile,
   output wire cpu_reset, isolate,
-  output wire [6:0] slot,
+  output wire [4:0] slot,
   output logic [12:0] pll
 );
   (* ASYNC_REG = "TRUE" *) logic en_meta, enabled;
@@ -42,12 +43,13 @@ module FrameConfigControl (
   // Leave the old PLL programming untouched for twenty isolated board
   // cycles. Sample the new word before releasing any slot clock. External
   // reset provides the same isolation and requires stable pins at release.
-  wire [19:0] target = (!reset && was_owned) ? cpu_profile : pins;
-  assign slot = target[6:0];
+  // UART bits 6:5 are reserved. They have no corresponding board pads.
+  wire [17:0] target = (!reset && was_owned) ? {cpu_profile[19:7], cpu_profile[4:0]} : pins;
+  assign slot = target[4:0];
   (* ASYNC_REG = "TRUE" *) logic [12:0] pll_meta;
   always_ff @(posedge clock) begin
     if (reset || (guard != 0 && guard <= 4)) begin
-      pll_meta <= target[19:7];
+      pll_meta <= target[17:5];
       pll <= pll_meta;
     end
   end

@@ -7,24 +7,24 @@ import re
 import hashlib
 import sys
 
+from frame_io import IO_WIDTH, SLOT_BITS, SLOT_COUNT, occupancy
 from ecc_flow import (CONFIG, CORNERS, ROOT, digest, environment, initialise,
                       invoke, pdk_inputs, run, technology)
 
-CASES = {'single': [0], 'sparse': [0, 1, 63, 127], 'full': list(range(128))}
+CASES = {'single': [0], 'sparse': [0, 1, 15, 31], 'full': list(range(SLOT_COUNT))}
 
 
 def bench(slots, with_mask):
-    mask = sum(1 << slot for slot in slots)
-    params = f"#(.DESIGN_PRESENT(128'h{mask:032x})) " if with_mask else ""
-    width = 73 * len(slots)
+    params = f"#(.DESIGN_PRESENT({occupancy(slots)})) " if with_mask else ""
+    width = IO_WIDTH * len(slots)
     assignments = []
-    for i in range(128):
+    for i in range(SLOT_COUNT):
         for name in ('data', 'oe'):
-            value = f'{name}_i[{slots.index(i)*73} +: 73]' if i in slots else "'0"
+            value = f'{name}_i[{slots.index(i) * IO_WIDTH} +: {IO_WIDTH}]' if i in slots else "'0"
             assignments.append(f'  assign {name}[{i}] = {value};')
-    return f"""module MuxBench(input wire budget_clock, enable, input wire [6:0] sel,
-    input wire [{width-1}:0] data_i, oe_i, output wire [72:0] data_o, oe_o);
-  wire [127:0][72:0] data, oe;
+    return f"""module MuxBench(input wire budget_clock, enable, input wire [{SLOT_BITS-1}:0] sel,
+    input wire [{width-1}:0] data_i, oe_i, output wire [{IO_WIDTH-1}:0] data_o, oe_o);
+  wire [{SLOT_COUNT-1}:0][{IO_WIDTH-1}:0] data, oe;
 {chr(10).join(assignments)}
   DesignIoMux {params}dut(enable, sel, data, oe, data_o, oe_o);
 endmodule

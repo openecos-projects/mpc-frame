@@ -4,7 +4,7 @@
 
 Users submit the full RTL tar archive from the [User Kit](https://github.com/openecos-projects/mpc-user-kit). The integration team implements the frame and macros separately, coordinates names and merges layouts. Logical handoff covers RTL, signal netlists and validation records. User macro GDS, LEF and Liberty views stay with the backend team.
 
-The macro contract is [`mpc73-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[72:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make export` in the Kit before producing the netlist.
+The macro contract is [`mpc94-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[93:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make export` in the Kit before producing the netlist.
 
 Maintain one `integration/assembly.json` with netlist paths, optional RTL exports, and slots. See `integration/assembly.example.json`:
 
@@ -42,7 +42,7 @@ Before top-level lint, `make lint`, `make integrate` and `make tapeout-export` c
 | macros | Required; an empty list means no user macros |
 | reference | Defaults to true, enabling the reference in slot 0 |
 | format | Defaults to 1; usually omitted |
-| slot | Required per macro; unique integer in 1..127 |
+| slot | Required per macro; unique integer in 1..31 |
 | netlist | A string for one file, or a sources/include_dirs/defines object |
 | rtl_export | Optional original User Kit RTL tar; supplies UID, cell, description, dependencies, and tests |
 | uid, cell | Omit with rtl_export; otherwise copy from the original artifact.json. Explicit values must match the export |

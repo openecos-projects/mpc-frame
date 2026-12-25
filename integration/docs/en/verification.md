@@ -12,11 +12,11 @@ Users submit the complete RTL archive with the template top `MacroTop`. The inte
 | Public RTL export compatibility with integration | macro-e2e-test, kit-test |
 | Optional netlist tests, one input plan, generated output preserved on invalid inputs | manifest-test, macro-e2e-test |
 | Optional RTL reuse and explicit structural-only results without tests | manifest-test, integrate |
-| Shared internal names, sparse slots and two test macros repeated across 127 user slots | macro-e2e-test |
+| Shared internal names, sparse slots and two test macros repeated across 31 user slots | macro-e2e-test |
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | Reference-only slot 0, UART takeover, pin fallback and first XIP command after synthesis | reference-test, technology-test, mapped-reference-test |
-| [73-bit IO](io-map.md), dedicated slot and PLL inputs, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
+| [94-bit IO](io-map.md), dedicated slot and PLL inputs, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
 | [Shared PLL, dedicated clock pins, IO ownership, clock modes and clock loss](pll.md) | user-pll-test, pll-test, kit-test, regression |
 | [UART management, priority, watchdog, hardware mask and host protocol](control-plane.md) | management-rom-check, management-test, technology-test |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |

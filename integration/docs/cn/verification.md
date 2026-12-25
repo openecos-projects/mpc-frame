@@ -12,11 +12,11 @@
 | 公共工具导出的 RTL 包与集成层兼容性 | macro-e2e-test, kit-test |
 | 网表独立测试、单配置接入、输入校验失败保留生成物 | manifest-test、macro-e2e-test |
 | 原 RTL 可选复用、无测试时明确仅结构检查 | manifest-test、integrate |
-| 两个测试宏的同名内部模块、稀疏槽位、重复实例覆盖全部 127 个用户槽位 | macro-e2e-test |
+| 两个测试宏的同名内部模块、稀疏槽位、重复实例覆盖全部 31 个用户槽位 | macro-e2e-test |
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
 | 槽 0 单独运行、UART 接管与硬接线恢复、综合网表首条 XIP 命令 | reference-test、technology-test、mapped-reference-test |
-| [73 位 IO](io-map.md)、独立选槽与 PLL 引脚、配置冻结、同脚反馈与争用 | kit-test、user-pll-test、io-contention-test |
+| [94 位 IO](io-map.md)、独立选槽与 PLL 引脚、配置冻结、同脚反馈与争用 | kit-test、user-pll-test、io-contention-test |
 | [共享 PLL、硬接线配置、用户 IO 隔离、多频点、失钟隔离](pll.md) | user-pll-test、pll-test、kit-test、regression |
 | [UART 管理核、优先级、超时、硬件屏蔽与主机协议](control-plane.md) | management-rom-check、management-test、technology-test |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |

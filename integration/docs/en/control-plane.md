@@ -2,7 +2,7 @@
 
 [中文说明](../cn/control-plane.md) · [Board pins](io-map.md) · [Shared PLL](pll.md)
 
-[FrameTop](../../rtl/FrameTop.sv) contains a private NPC with read-only firmware. The controller uses the ungated 50 MHz board clock and dedicated `mgmt_rx` and `mgmt_tx` pins. Its address space, serial link and firmware are independent of slot 0. It consumes no design slot. A user macro connects to `clock`, `reset` and three 73-bit IO buses. The default assembly contains only the reference SoC in slot 0 and no user macros.
+[FrameTop](../../rtl/FrameTop.sv) contains a private NPC with read-only firmware. The controller uses the ungated 50 MHz board clock and dedicated `mgmt_rx` and `mgmt_tx` pins. Its address space, serial link and firmware are independent of slot 0. It consumes no design slot. A user macro connects to `clock`, `reset` and three 94-bit IO buses. The default assembly contains only the reference SoC in slot 0 and no user macros.
 
 ## Startup and priority
 
@@ -39,7 +39,7 @@ Choose `direct` (50 MHz), `bp` (25 MHz), a MHz value from `100`, `150`, `200`, `
 
 The UART uses 115200 8N1, idle high, least significant bit first within each byte and 434 board clocks per bit. Request and reply are six bytes each. Send header `A5` for a request or `5A` for a reply, followed by a big-endian 32-bit word and CRC-8 over the preceding five bytes. Use polynomial `0x07`, initial value zero, no reflection and no final XOR. Bad stops, invalid CRC and inter-byte idle of at least 32 bit times discard the partial request. Allow only one outstanding transaction.
 
-The 20-bit profile is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], slot_sel[6:0]}`. Slot 0 at 100 MHz uses `0x88180`.
+The 20-bit profile is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], 2'b00, slot_sel[4:0]}`. Slot IDs are 0–31. Bits 6 and 5 must be zero. If either is set, STAGE returns `0x10000001` and preserves the shadow register. Slot 0 at 100 MHz uses `0x88180`.
 
 | Command | Action and response |
 | --- | --- |

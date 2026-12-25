@@ -16,11 +16,11 @@ make tapeout-export
 
 准备好 [ECC 和 ICsprout55 环境](integration/docs/cn/ecc.md)后，运行 `make ecc-drc ECC_RUN=chip-drc` 可从综合做到填充后 DEF 的内置 DRC。查看 `build/ecc/chip-drc/drc-summary.json` 获取检查结果及版图路径。
 
-SoC 固定集成一颗[共享 PLL](integration/docs/cn/pll.md)，`make setup` 校验模型。用户只接 `clock`。板端使用 [20 根独立配置引脚](integration/docs/cn/io-map.md)选择槽位、50 MHz 直通、BP 25 MHz 或 100–400 MHz 七档倍频（步进 50 MHz）。`mgmt_en=1` 允许[独立 UART 管理核](integration/docs/cn/control-plane.md)优先接管，拉低即可通过硬件回退。73 位用户 IO 始终专用，合计 98 根信号引脚。`REFERENCE_PLL=1` 让参考固件与仿真使用 100 MHz。
+SoC 固定集成一颗[共享 PLL](integration/docs/cn/pll.md)，`make setup` 校验模型。用户只接 `clock`。板端使用 [18 根独立配置引脚](integration/docs/cn/io-map.md)选择槽位、50 MHz 直通、BP 25 MHz 或 100–400 MHz 七档倍频（步进 50 MHz）。`mgmt_en=1` 允许[独立 UART 管理核](integration/docs/cn/control-plane.md)优先接管，拉低即可通过硬件回退。94 位用户 IO 始终专用，合计 117 根信号引脚。`REFERENCE_PLL=1` 让参考固件与仿真使用 100 MHz。
 
 运行 `make integrate` 后可在 `build/assembly/pll/verilog/PLL_TOP.behavioral.v` 查看原版 PLL 模型。[仿真适配器](integration/rtl/FramePllSim.sv)仅供功能仿真。芯片侧六个 PLL 电源端留空，待统一接入电源网络。
 
-默认组装仅启用槽 0 的参考 SoC，`macros` 为空。管理核属于全局控制逻辑，不占任何槽位。硬接线启动参考设计时，`slot_sel=0`，`mgmt_en=0`，`pll_en=0`。
+默认组装仅启用槽 0 的参考 SoC，`macros` 为空。5 位 `slot_sel` 选择槽 0–31，槽 1–31 全部可供用户设计使用。管理核直接实例化在 `FrameTop`，不占任何槽位。硬接线启动参考设计时，`slot_sel=0`，`mgmt_en=0`，`pll_en=0`。
 
 ```text
 integration/

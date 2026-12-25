@@ -20,20 +20,20 @@ def user_export(directory, log, top, uid, verilator):
         'tests': [{'name': 'pulse', 'top': 'PulseTb', 'sources': ['tb.sv']}],
     })
     (user / 'pulse.sv').write_text(f"""module {top} (
-    input wire clock, reset, input wire [72:0] io_in, output wire [72:0] io_out, io_oe);
+    input wire clock, reset, input wire [93:0] io_in, output wire [93:0] io_out, io_oe);
   logic pulse;
   always_ff @(posedge clock or posedge reset)
     if (reset) pulse <= 0;
     else pulse <= ~pulse;
-  assign io_out = {{io_in[10:4], {{13{{pulse}}}}, 51'b0, io_in[2], pulse}};
-  assign io_oe = reset ? '0 : {{20'hfffff, 51'b0, 2'b11}};
+  assign io_out = {{io_in[31:11], io_in[10:4], {{13{{pulse}}}}, 51'b0, io_in[2], pulse}};
+  assign io_oe = reset ? '0 : {{41'h1ffffffffff, 51'b0, 2'b11}};
 endmodule
 """)
     (user / 'tb.sv').write_text(f"""module PulseTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock, reset = 1;
-  logic [72:0] test_io_oe = 73'h7f4, io_in = 73'h7f4;
-  wire [72:0] io_out, io_oe;
+  logic [93:0] test_io_oe = 94'hfffffff4, io_in = 94'hfffffff4;
+  wire [93:0] io_out, io_oe;
   {top} dut(.*);
   initial clock = 0;
   always #10 clock = ~clock;
@@ -42,7 +42,7 @@ endmodule
     if ($time != 20 || io_oe !== 0) $fatal(1, "clock/reset");
     reset = 0;
     @(negedge clock);
-    if (io_out !== {{20'hfffff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
+    if (io_out !== {{41'h1ffffffffff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
     $finish;
   end
 endmodule
@@ -53,12 +53,12 @@ endmodule
     return str(archive.relative_to(directory))
 
 
-def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=False, ref_pll=False, outputs=False):
+def simulate_pads(handoff, log, label, *, slot7=False, slot31=False, reference=False, ref_pll=False, outputs=False):
     root = pll.ROOT
     ticks = int(os.environ.get('USER_PAD_UART_TICKS', '434'))
     if ticks not in (64, 434):
         raise ValueError('USER_PAD_UART_TICKS must be 64 (accelerated) or 434 (115200 baud)')
-    params = dict(TICKS=ticks, HAS_SLOT7=slot7, HAS_SLOT127=slot127, HAS_REFERENCE=reference, REF_PLL=ref_pll,
+    params = dict(TICKS=ticks, HAS_SLOT7=slot7, HAS_SLOT31=slot31, HAS_REFERENCE=reference, REF_PLL=ref_pll,
                   DRIVE_HIGH_PINS=outputs)
     binary = log / f'{label}.vvp'
     run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
@@ -97,19 +97,19 @@ def main():
             ('mixed', True, False, True, False),
             ('shared', True, True, True, False),
         ]
-        for label, reference, ref_pll, slot7, slot127 in recipes:
+        for label, reference, ref_pll, slot7, slot31 in recipes:
             slots = [{'slot': 1, 'rtl_export': pulse}]
             if slot7:
                 slots.append({'slot': 7, 'rtl_export': other})
-            if slot127:
-                slots.append({'slot': 127, 'rtl_export': pulse})
+            if slot31:
+                slots.append({'slot': 31, 'rtl_export': pulse})
             plan = directory / 'assembly.json'
             write_json(plan, {'reference': reference, 'macros': slots})
             handoff = export(root, plan, directory / label, available, reference_pll=ref_pll,
                              verilator=args.verilator)
             lock = read_json(handoff / 'tapeout.lock.json')
             assert 'pll_en' in lock['management']['config_pins']
-            assert 'slot_sel[6:0]' in lock['management']['config_pins']
+            assert 'slot_sel[4:0]' in lock['management']['config_pins']
             assert lock['reference_hz'] == ((100000000 if ref_pll else 50000000) if reference else None)
             assert all('clock' not in e for e in lock['slots'])
             if reference:
@@ -117,7 +117,7 @@ def main():
                 assert expected in (handoff / 'reference/generated/soc_pkg.sv').read_text()
             assert (handoff / 'simulation.f').read_text().count('PLL_TOP.behavioral.v') == 1
             assert (handoff / 'synthesis.f').read_text().count('checks/PLL_TOP.sv') == 1
-            simulate_pads(handoff, log, label, slot7=slot7, slot127=slot127, reference=reference, ref_pll=ref_pll, outputs=True)
+            simulate_pads(handoff, log, label, slot7=slot7, slot31=slot31, reference=reference, ref_pll=ref_pll, outputs=True)
     print('USER PLL PASS: standalone, repeated user, mixed and shared reference clocks')
 
 

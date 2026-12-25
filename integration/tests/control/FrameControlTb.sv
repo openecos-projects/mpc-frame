@@ -1,7 +1,7 @@
 module FrameControlTb;
 
-  localparam int DESIGN_COUNT = 128;
-  localparam int DESIGN_ID_WIDTH = 7;
+  localparam int DESIGN_COUNT = 32;
+  localparam int DESIGN_ID_WIDTH = 5;
   localparam int IO_WIDTH = 8;
   localparam time HALF_PERIOD = 5ns;
 
@@ -178,7 +178,7 @@ module FrameControlTb;
       for (int index = 0; index < DESIGN_COUNT; index++)
         edge_snapshot[index] = clock_edges[index];
 
-      async_design_id = target_id ^ DESIGN_ID_WIDTH'(7'h55);
+      async_design_id = target_id ^ DESIGN_ID_WIDTH'(5'h15);
       repeat (4) @(posedge clock);
       #1ns;
       if (design_id != target_id || !design_selected[target])
@@ -197,7 +197,7 @@ module FrameControlTb;
   initial begin
     design_present[0] = 1'b1;
     design_present[1] = 1'b1;
-    design_present[127] = 1'b1;
+    design_present[31] = 1'b1;
 
     for (int index = 0; index < DESIGN_COUNT; index++) begin
       designs_out[index] = IO_WIDTH'(index);
@@ -209,7 +209,7 @@ module FrameControlTb;
 
     select_and_run(0, 1'b0);
     select_and_run(1, 1'b1);
-    select_and_run(127, 1'b0);
+    select_and_run(31, 1'b0);
     reject_unregistered(2);
 
     @(negedge clock);

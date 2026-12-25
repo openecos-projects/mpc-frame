@@ -6,9 +6,9 @@ Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, L
 
 Only `simulation.f` loads `pll/verilog/PLL_TOP.behavioral.v` and `rtl/FramePllSim.sv`. In the lock, `pll.simulation_model` names the model, `pll.multiply_mhz` lists seven frequencies and `pll.supplies=unconnected` reserves six supply pins for integration.
 
-In `tapeout.lock.json`, `interface` is `mpc73-v1` and `management` records CPU provenance, configuration pins, UART rate and word size. `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for each user bit. The management/ directory contains firmware source, the [host tool](control-plane.md) and licensing information.
+In `tapeout.lock.json`, `interface` is `mpc94-v1` and `management` records CPU provenance, configuration pins, UART rate and word size. `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for each user bit. The management/ directory contains firmware source, the [host tool](control-plane.md) and licensing information.
 
-FrameTop exposes 98 signal pins. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
+FrameTop exposes 117 signal pins. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
 `make tapeout-export` reruns assembly lint and supplied boundary tests on the current inputs. Failure prevents publication. The `validation` section in `tapeout.lock.json` records the Verilator version and assembly lint result. Look up each slot's `artifact` digest in `validation.artifacts` to find its status, test names and tested views. The digest covers tests, design views and dependency hashes. The status `passed` covers the supplied tests. A `structural_only` entry has no functional tests. The handoff README lists these slots. Reference firmware, process pads and physical implementation have [separate checks](verification.md).
 
@@ -27,14 +27,14 @@ The models come from [ICsprout55 525ac377](https://github.com/openecos-projects/
 | Signal | Cell and configuration |
 | --- | --- |
 | clock | POSCXFR with E=1, XIN at the pin, XC driving the internal clock and XOUT open |
-| reset, slot_sel[6:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU with IE=1 and ST, PU, PD low |
+| reset, slot_sel[4:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU with IE=1 and ST, PU, PD low |
 | mgmt_tx | PDBSDU with OE tied high, idle high |
-| user_io[72:0] | PDBSDU with the selected OE, IE=1 for readback, ST, PU, PD low and S2..S0=011 |
+| user_io[93:0] | PDBSDU with the selected OE, IE=1 for readback, ST, PU, PD low and S2..S0=011 |
 | Each occupied clock | CKGTX1_9TSVT with CK, E, Q for source, enable and gated clock, TE=0 |
 
 The default `ics55-9t-basic` dependency combines signal-only 9THVT, 9TLVT and 9TSVT models. The functional view removes specify timing checks and connects their delayed_* inputs to the corresponding pins at zero delay. Internally inverted signals remain intact. Only identical UDP definitions merge. Netlists must match the cell interfaces and any declared library hashes.
 
-`make technology-test` runs the User Kit in an isolated directory to export RTL and simulate a 9T flip-flop and inverter netlist. It compares functional library digests, imports the package into slots 1 and 127, then checks RTL, gates and the relocated handoff. Assembly elaborates the direct `dut` instance in each test top and verifies the declared module. Standalone netlists without tests receive structural checks only.
+`make technology-test` runs the User Kit in an isolated directory to export RTL and simulate a 9T flip-flop and inverter netlist. It compares functional library digests, imports the package into slots 1 and 31, then checks RTL, gates and the relocated handoff. Assembly elaborates the direct `dut` instance in each test top and verifies the declared module. Standalone netlists without tests receive structural checks only.
 
 ## Contents and use
 

@@ -19,21 +19,21 @@ from integrate import generate, libraries
 
 def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> None:
     tb = work / 'AssemblyTb.sv'
-    selection = '''for (int slot = 1; slot < 128; slot++) begin
-      select_slot(7'(slot));
+    selection = '''for (int slot = 1; slot < 32; slot++) begin
+      select_slot(5'(slot));
       if (pins[14:7] !== (8'h3c ^ ((slot % 2 != 0) ? 8'd23 : 8'd71))) $fatal(1, "full slot %0d", slot);
-    end''' if full else '''select_slot(7'd1);
+    end''' if full else '''select_slot(5'd1);
     if (pins[14:7] !== (8'h3c ^ 8'd23)) $fatal(1, "macro 1");
-    select_slot(7'd127);
-    if (pins[14:7] !== (8'h3c ^ 8'd71)) $fatal(1, "macro 127");
-    select_slot(7'd64);
+    select_slot(5'd31);
+    if (pins[14:7] !== (8'h3c ^ 8'd71)) $fatal(1, "macro 31");
+    select_slot(5'd16);
     if (dut.payload_oe !== 0 || dut.selection_valid !== 0) $fatal(1, "empty slot");'''
     tb.write_text('''module AssemblyTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock;
   logic reset=1;
-  tri [72:0] pins;
-  logic [6:0] selected=0;
+  tri [93:0] pins;
+  logic [4:0] selected=0;
   assign pins[22:15] = 8'h3c;
   wire [12:0] straps = 0;
   wire mgmt_tx;
@@ -42,7 +42,7 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
     .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   initial clock=0;
   always #10 clock=~clock;
-  task automatic select_slot(input logic [6:0] value);
+  task automatic select_slot(input logic [4:0] value);
     @(negedge clock); reset=1; selected=value;
     @(negedge clock);
     if (dut.payload_oe !== 0) $fatal(1, "pad isolation");
@@ -108,7 +108,7 @@ module uart(input''')
             write_json(private / 'integration/libraries.json', {'default_dependencies': ['test-cells'], 'libraries': [
                 {'name': 'test-cells', 'sources': ['models/cells.v']}]})
             available = libraries(private, private / 'integration/libraries.json')
-        incoming.append({'slot': 1 if value == 23 else 127, 'uid': uid,
+        incoming.append({'slot': 1 if value == 23 else 31, 'uid': uid,
                          'cell': state['cell'],
                          'rtl_export': path.relative_to(work).as_posix(),
                          'netlist': f'user-{value}/backend/design.v'})
@@ -152,7 +152,7 @@ module uart(input''')
     assert '2 structural checks only' in (work / 'netlist-only-integration.log').read_text()
     frame_test(private, output, args.verilator, full=False)
     write_json(manifest, {'reference': False, 'macros': [
-        {**netlists[(slot + 1) % 2], 'slot': slot} for slot in range(1, 128)]})
+        {**netlists[(slot + 1) % 2], 'slot': slot} for slot in range(1, 32)]})
     output = private / 'build/full'
     generate(private, manifest, output, available)
     frame_test(private, output, args.verilator, full=True)
@@ -161,7 +161,7 @@ module uart(input''')
     assert not (private / 'build').exists()
     generate(private, manifest, output, available)
     assert read_json(output / 'assembly.lock.json') == original_lock
-    print('MACRO END-TO-END PASS: public RTL export, one-plan integration, private RTL isolation, unchanged netlist names, sparse/127 slots, clean rebuild')
+    print('MACRO END-TO-END PASS: public RTL export, one-plan integration, private RTL isolation, unchanged netlist names, sparse/31 slots, clean rebuild')
 
 
 if __name__ == '__main__':

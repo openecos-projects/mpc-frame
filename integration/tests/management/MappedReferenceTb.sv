@@ -4,10 +4,10 @@ module MappedReferenceTb;
   timeunit 1ns; timeprecision 1ps;
   localparam integer TICKS = 434;
   logic clock = 0, reset = 1, mgmt_en = 0;
-  tri [72:0] user_io;
+  tri [93:0] user_io;
   assign user_io[7] = 1'b1;
   assign user_io[12] = 1'b0;
-  logic [6:0] slot_sel = 127;
+  logic [4:0] slot_sel = 31;
   logic [12:0] pins = 0;
   `include "Host.svh"
   FrameTop dut(.pll_en(pins[12]), .pll_bp(pins[11]), .pll_n(pins[10:3]),
@@ -42,7 +42,7 @@ module MappedReferenceTb;
     $display("MAPPED REFERENCE XIP PASS %0d ns",period);
     $fflush();
   endtask
-  task automatic pin_reset(input logic manager, input logic [6:0] slot,
+  task automatic pin_reset(input logic manager, input logic [4:0] slot,
                            input logic [12:0] profile);
     @(negedge clock);
     reset = 1;
@@ -60,7 +60,7 @@ module MappedReferenceTb;
     // Exercise the dedicated N, SELECT and OD pads with a non-default VCO.
     pin_reset(0,0,{2'b10,8'd20,1'b1,2'd2});
     boot(4);
-    pin_reset(0,127,0);
+    pin_reset(0,31,0);
     repeat (20) @(negedge clock);
     if (user_io[11:8] !== 4'bzzzz || slot_clock !== 0) $fatal(1,"empty hardwired slot");
     mgmt_en = 1;

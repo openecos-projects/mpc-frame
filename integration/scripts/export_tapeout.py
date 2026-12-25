@@ -14,6 +14,7 @@ import tempfile
 
 import pll
 import management
+from frame_io import IO_PAD_BY_BIT
 from integrate import assembly, integrate, libraries, reference_hz
 from mpc_macro.macro_contract import INTERFACE, MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
@@ -286,12 +287,13 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         else:
             notes.append('Reference slot 0 is disabled.')
         notes.extend([
-            'Keep 50 MHz running. Hold reset high for >=20 clocks. Use dedicated slot_sel[6:0],',
+            'Keep 50 MHz running. Hold reset high for >=20 clocks. Use dedicated slot_sel[4:0],',
             'pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]. Hold stable for the final two edges.',
             'mgmt_en=0 masks the manager. Hold the pin profile stable before masking and for 30 clocks.',
             'mgmt_en=1 allows a valid UART APPLY or STOP to override pins. RX/TX idle high, 115200 8N1.',
             'Use python3 management/host.py --help for the host protocol. All user pads are dedicated to slots.',
             f'{INTERFACE} IO bits 0..65 map to pads 7..72. Bits 66..72 map to pads 0..6.',
+            'Bits 73..93 map to the same pad numbers. Slot 0 leaves them high impedance.',
             'For slot 0, GPIO 0..53 use pads 19..72 and GPIO 54..60 use pads 0..6.',
             'pll_en=0 selects 50 MHz direct. With pll_en=1, BP gives 25 MHz or use 25*N*(1+SELECT)/2^OD MHz.',
             'Examples for direct, BP and 100 MHz are 0x0000, 0x1800 and 0x1103 respectively.',
@@ -304,7 +306,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         notes.append('Abstract PLL only. No PLL GDS. Keep downloaded views out of public releases.')
         (staging / 'README.md').write_text(
             '# CX55 FrameTop logical handoff\n\n'
-            'FrameTop has 98 signal pads including mgmt_en, mgmt_rx and mgmt_tx. Read synthesis.f using -F semantics.\n'
+            'FrameTop has 117 signal pads including mgmt_en, mgmt_rx and mgmt_tx. Read synthesis.f using -F semantics.\n'
             'Link the real ICsprout55 CDG/9T libraries and macro timing models in the team backend.\n'
             'Do not synthesize models/*.sv or models/*.v. Hard macros use preserved blackboxes.\n'
             'Source constraints/preserve_macros.tcl after link, before compile.\n'
@@ -321,7 +323,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'validation': validation,
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
             'interface': INTERFACE, 'management': management.CONTRACT,
-            'io_pad_by_bit': list(range(7, 73)) + list(range(7)),
+            'io_pad_by_bit': IO_PAD_BY_BIT,
             'reference_hz': firmware_hz,
             'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
                     'instance': 'u_pll', 'timing': timing, 'supplies': 'unconnected',

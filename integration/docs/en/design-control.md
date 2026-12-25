@@ -11,13 +11,13 @@ This document defines the synthesizable control contract for `FrameTop`.
 - `reset` is active high and must be asserted and released synchronously to `clock`.
 - Each reset assertion starts a new design selection cycle.
 - `reset` must remain asserted for at least 20 rising clock edges.
-- Keep `slot_sel[6:0]` and the [13 dedicated PLL inputs](pll.md) stable across at least the last two rising edges in reset. All [73 user pads](io-map.md) are independent of configuration.
+- Keep `slot_sel[4:0]` and the [13 dedicated PLL inputs](pll.md) stable across at least the last two rising edges in reset. All [94 user pads](io-map.md) are independent of configuration.
 - Hardwired settings freeze during operation. [Management](control-plane.md) takeover, STOP and masking isolate the slots and allow 24 board clocks before the next run or stop state.
 
 ## Selection sequence
 
 While reset is asserted, the two-stage synchronizer continuously samples
-`slot_sel[6:0]`. All design clocks are disabled, every design reset is asserted,
+`slot_sel[4:0]`. All design clocks are disabled, every design reset is asserted,
 and payload output enables are forced low.
 
 After external reset is released:
@@ -51,7 +51,7 @@ low and add no ICG load to the source clock.
 ## Verification
 
 The maintainer repository's dedicated control regression covers designs 0, 1,
-and 127, runtime selector isolation,
+and 31, runtime selector isolation,
 reselection after reset, one-hot selection, reset containment, rising-edge
 release after sufficient reset clock edges, IO isolation,
 unselected clock shutdown, and gated-clock pulse width.

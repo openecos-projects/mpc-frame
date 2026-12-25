@@ -21,13 +21,13 @@ class ManagementTest(unittest.TestCase):
 
     def test_dedicated_pin_order(self):
         pads = signals()
-        self.assertEqual(len(pads), 98)
+        self.assertEqual(len(pads), 117)
         self.assertEqual(Counter(p[1] for p in pads.values()),
-                         {'POSCXFR': 1, 'PDISDU': 23, 'PDBSDU': 74})
-        self.assertEqual(pads['slot_sel_6'][0], 'g_cfg[6].u_cfg_pad.u_pad')
-        self.assertEqual(pads['pll_od_0'][0], 'g_cfg[7].u_cfg_pad.u_pad')
-        self.assertEqual(pads['pll_n_7'][0], 'g_cfg[17].u_cfg_pad.u_pad')
-        self.assertEqual(pads['pll_en'][0], 'g_cfg[19].u_cfg_pad.u_pad')
+                         {'POSCXFR': 1, 'PDISDU': 21, 'PDBSDU': 95})
+        self.assertEqual(pads['slot_sel_4'][0], 'g_cfg[4].u_cfg_pad.u_pad')
+        self.assertEqual(pads['pll_od_0'][0], 'g_cfg[5].u_cfg_pad.u_pad')
+        self.assertEqual(pads['pll_n_7'][0], 'g_cfg[15].u_cfg_pad.u_pad')
+        self.assertEqual(pads['pll_en'][0], 'g_cfg[17].u_cfg_pad.u_pad')
         self.assertEqual(pads['mgmt_tx'][0], 'u_mgmt_tx.u_pad')
 
     def test_audit_rejects_miswired_or_missing_management_pads(self):
@@ -48,7 +48,7 @@ class ManagementTest(unittest.TestCase):
                     stream.write(text)
                 return check_pads(path, [0])
 
-            self.assertEqual(check(good), 98)
+            self.assertEqual(check(good), 117)
             for before, after in [('PIN mgmt_rx', 'PIN mgmt_en'),
                                   ('DIRECTION OUTPUT', 'DIRECTION INOUT'),
                                   ('u_mgmt_tx.u_pad PDBSDU', 'missing PDBSDU'),

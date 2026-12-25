@@ -4,6 +4,7 @@ import hashlib
 from functools import lru_cache
 from pathlib import Path
 
+from frame_io import SLOT_BITS
 from mpc_macro.svtools import declarations, emit, parse_text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,7 +13,8 @@ SHA = 'd029f6e826dc49bc0ccebba2df3abedc3bb8a61707f67e44934bc5aa6618e4fd'
 RTL = ('FrameBootRom', 'FrameUart', 'FrameManager', 'FramePllDecode', 'FrameConfigControl')
 CONTRACT = {'cpu': 'FrameMgmt_NPC', 'npc_sha256': SHA, 'board_hz': 50000000,
             'uart_baud': 115200, 'framing': '8N1', 'word_bits': 32, 'profile_bits': 20,
-            'config_pins': ['pll_en', 'pll_bp', 'pll_n[7:0]', 'pll_select', 'pll_od[1:0]', 'slot_sel[6:0]'],
+            'slot_bits': SLOT_BITS, 'reserved_mask': 0x60,
+            'config_pins': ['pll_en', 'pll_bp', 'pll_n[7:0]', 'pll_select', 'pll_od[1:0]', 'slot_sel[4:0]'],
             'pins': ['mgmt_en', 'mgmt_rx', 'mgmt_tx']}
 
 

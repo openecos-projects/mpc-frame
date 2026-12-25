@@ -7,7 +7,7 @@ module ManagerCoreTb;
   wire claim, request;
   wire [19:0] active;
   FrameManager dut (.clock(clock), .reset(reset), .uart_rx(mgmt_rx), .uart_tx(mgmt_tx),
-    .claimed(claim), .present(128'd1), .selection_valid(1'b0), .pll_failed(1'b0),
+    .claimed(claim), .present(32'h80000001), .selection_valid(1'b0), .pll_failed(1'b0),
     .active(active), .run_request(request));
   defparam dut.uart.BIT_CYCLES = TICKS;
   // Release the write channels so the ACK reaches the CSR either one
@@ -67,6 +67,14 @@ module ManagerCoreTb;
     command(32'h20000001,32'h10000001);
     command(32'h10088180,32'h88180);
     command(32'h20000000,32'h88180);
+    // A reserved bit must not alias a populated slot or overwrite SHADOW.
+    command(32'h60000000,0);
+    command(32'h1000001f,31);
+    command(32'h10000020,32'h10000001);
+    command(32'h10000040,32'h10000001);
+    command(32'h40000000,31);
+    command(32'h20000000,31);
+    if (active !== 31 || request !== 1) $fatal(1,"slot 31 not active");
     // A bad transfer must stick even after the bus returns to idle.
     wait (dut.arready === 1);
     @(negedge clock);
@@ -81,5 +89,5 @@ module ManagerCoreTb;
     $display("MANAGEMENT CORE AND INERT ROM PASS");
     $finish;
   end
-  initial begin #1000000; $fatal(1,"timeout"); end
+  initial begin #1200000; $fatal(1,"timeout"); end
 endmodule

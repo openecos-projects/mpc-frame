@@ -1,23 +1,23 @@
 // Dedicated hardwired configuration, optional UART management, one shared PLL.
 module FrameTop (
   input wire clock, reset,
-  input wire [6:0] slot_sel,
+  input wire [4:0] slot_sel,
   input wire pll_en, pll_bp,
   input wire [7:0] pll_n,
   input wire pll_select,
   input wire [1:0] pll_od,
   input wire mgmt_en, mgmt_rx,
   output wire mgmt_tx,
-  inout wire [72:0] user_io
+  inout wire [93:0] user_io
 );
 
-  localparam int IO_WIDTH = 73;
-  localparam int DESIGN_COUNT = 128;
-  localparam int DESIGN_ID_WIDTH = 7;
+  localparam int IO_WIDTH = 94;
+  localparam int DESIGN_COUNT = 32;
+  localparam int DESIGN_ID_WIDTH = 5;
   localparam int PAYLOAD_WIDTH = IO_WIDTH;
 
-  wire [19:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
-  wire [19:0] pin_profile;
+  wire [17:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
+  wire [17:0] pin_profile;
   wire enable_manager, rx, tx, cpu_tx;
   wire frame_clock;
   wire frame_reset;
@@ -25,7 +25,7 @@ module FrameTop (
 `ifdef FRAME_CX55
   FrameClockPad u_frame_clock_pad (.pad(clock), .clock(frame_clock));
   FrameInputPad u_reset_pad (.pad(reset), .value(frame_reset));
-  for (genvar i = 0; i < 20; i++) begin : g_cfg
+  for (genvar i = 0; i < $bits(cfg_pads); i++) begin : g_cfg
     FrameInputPad u_cfg_pad (.pad(cfg_pads[i]), .value(pin_profile[i]));
   end
   FrameInputPad u_mgmt_en (.pad(mgmt_en), .value(enable_manager));
@@ -45,7 +45,7 @@ module FrameTop (
 `endif
 
   logic [DESIGN_ID_WIDTH-1:0] design_id;
-  logic [PAYLOAD_WIDTH-1:0] payload_in;
+  wire [PAYLOAD_WIDTH-1:0] payload_in /* verilator split_var */;
   // A selected design may combinationally read one IO bit and drive another.
   // The resolved inout vector is otherwise reported as a false flat loop.
   /* verilator lint_off UNOPTFLAT */
@@ -65,7 +65,7 @@ module FrameTop (
   wire board_valid;
   wire [19:0] cpu_profile;
   wire [12:0] pll_config;
-  wire [6:0] selected_slot;
+  wire [4:0] selected_slot;
   wire cpu_reset, cpu_run, claimed, isolate, pll_failed;
   FrameConfigControl u_config (
     .clock(frame_clock), .reset(frame_reset), .mgmt_en(enable_manager),
@@ -152,9 +152,10 @@ module FrameTop (
     .io_out(payload_out), .io_oe(payload_oe)
   );
 
-  // Fixed payload rotation in both views. No user pin configures the frame.
+  // The first 73 pads carry the fixed slot-0 peripheral map. The
+  // remaining 21 connect straight through, independent of selector width.
   for (genvar pad_index = 0; pad_index < IO_WIDTH; pad_index++) begin : g_frame_io
-    localparam int BIT_INDEX = (pad_index + IO_WIDTH - DESIGN_ID_WIDTH) % IO_WIDTH;
+    localparam int BIT_INDEX = pad_index < 73 ? (pad_index + 66) % 73 : pad_index;
     assign payload_in[BIT_INDEX] = user_io_in[pad_index];
 `ifdef FRAME_CX55
     FrameBidirectionalPad u_user_io_pad (

@@ -6,9 +6,9 @@
 
 交付目录中的 `pll/verilog/PLL_TOP.behavioral.v` 和 `rtl/FramePllSim.sv` 仅进入 `simulation.f`。清单中的 `pll.simulation_model` 给出模型路径，`pll.multiply_mhz` 列出七档，`pll.supplies=unconnected` 表示六个供电端等待统一连接。
 
-`tapeout.lock.json` 的 `interface` 为 `mpc73-v1`。`management` 记录 CPU 来源摘要、专用配置引脚、UART 波特率和命令宽度。`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。`management/` 随附固件源码、[上位机工具](control-plane.md)和许可文件。
+`tapeout.lock.json` 的 `interface` 为 `mpc94-v1`。`management` 记录 CPU 来源摘要、专用配置引脚、UART 波特率和命令宽度。`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。`management/` 随附固件源码、[上位机工具](control-plane.md)和许可文件。
 
-FrameTop 共有 98 根信号引脚。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
+FrameTop 共有 117 根信号引脚。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
 `make tapeout-export` 对本次输入重新运行组装 lint 和随包边界测试。验证失败时不发布交付目录。`tapeout.lock.json` 中的 `validation` 记录 Verilator 版本及组装 lint 结果。用每个槽位的 `artifact` 摘要查询 `validation.artifacts` 中的状态、测试名和已测视图。摘要包含测试、设计视图及依赖库指纹。`passed` 表示随包测试通过，`structural_only` 表示未提供功能测试。交付包 README 列出仅完成结构检查的槽位。参考固件、工艺 pad 和物理实现使用独立的[验证流程](verification.md)。
 
@@ -27,14 +27,14 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 | 信号 | 单元和设置 |
 | --- | --- |
 | clock | POSCXFR，E=1，XIN 接引脚，XC 驱动内部时钟，XOUT 悬空 |
-| reset, slot_sel[6:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU，IE=1，ST、PU、PD 均为 0 |
+| reset, slot_sel[4:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU，IE=1，ST、PU、PD 均为 0 |
 | mgmt_tx | PDBSDU，OE 恒为 1，空闲高 |
-| user_io[72:0] | PDBSDU，OE 由选中设计驱动，IE=1 支持读回，ST、PU、PD 均为 0，S2..S0=011 |
+| user_io[93:0] | PDBSDU，OE 由选中设计驱动，IE=1 支持读回，ST、PU、PD 均为 0，S2..S0=011 |
 | 已占用槽位时钟 | CKGTX1_9TSVT，CK、E、Q 分别为源时钟、使能、门控时钟，TE=0 |
 
 默认依赖 `ics55-9t-basic` 合并 9THVT、9TLVT 和 9TSVT 的非电源端口模型。功能视图删除 specify 时序检查，把原由检查驱动的 delayed_* 输入零延时接回对应引脚，保留内部反相信号。仅合并完全相同的 UDP 定义。已有网表必须引用正确的单元及端口，显式声明的库依赖也必须匹配摘要。
 
-`make technology-test` 在独立目录调用 User Kit 导出 RTL 并仿真 9T 触发器和反相器网表，核对两侧功能库摘要，再把同一交付接入槽位 1 和 127，复测 RTL、网表及搬移后的交付。组装时会展开每个测试的直接子实例 `dut`，检查它绑定到清单指定的模块。没有提供测试的独立网表仅做结构检查。
+`make technology-test` 在独立目录调用 User Kit 导出 RTL 并仿真 9T 触发器和反相器网表，核对两侧功能库摘要，再把同一交付接入槽位 1 和 31，复测 RTL、网表及搬移后的交付。组装时会展开每个测试的直接子实例 `dut`，检查它绑定到清单指定的模块。没有提供测试的独立网表仅做结构检查。
 
 ## 文件与使用范围
 

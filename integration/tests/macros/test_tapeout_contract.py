@@ -144,7 +144,7 @@ class TechnologyProvenanceTest(unittest.TestCase):
         shutil.copytree(ROOT / 'integration/rtl', self.root / 'integration/rtl')
         entries, snapshots = [], {}
         for slot, uid, value, top in [(1, 'a' * 32, 23, 'UartMacro'),
-                                     (127, 'b' * 32, 71, 'VectorMacro')]:
+                                     (31, 'b' * 32, 71, 'VectorMacro')]:
             user = self.root / f'user-{slot}'
             fixture(user, uid, value, top=top)
             package = export_rtl(user, *prepare(user))

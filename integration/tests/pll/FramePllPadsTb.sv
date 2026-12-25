@@ -2,9 +2,9 @@
 module FramePllPadsTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock = 0, reset = 1;
-  logic [6:0] id = 7;
+  logic [4:0] id = 7;
   logic user_drive = 0, ref_drive = 0;
-  tri [72:0] user_io;
+  tri [93:0] user_io;
   assign user_io[16:15] = user_drive ? 2'b01 : 2'bzz;
   assign user_io[7] = ref_drive ? 1'b1 : 1'bz;
   assign user_io[12] = ref_drive ? 1'b0 : 1'bz;
@@ -31,14 +31,14 @@ module FramePllPadsTb;
     user_edges++;
   end
 
-  task automatic select_slot(input logic [6:0] slot);
+  task automatic select_slot(input logic [4:0] slot);
     @(negedge clock);
     user_drive = 0;
     ref_drive = 0;
     reset = 1;
     #2 id = slot;
     @(negedge clock);
-    if (user_io[6:0] !== 7'bz || user_io[72:60] !== 13'bz || dut.payload_oe !== 0)
+    if (user_io[6:0] !== 7'bz || user_io[93:60] !== 34'bz || dut.payload_oe !== 0)
       $fatal(1, "user pads still driven on reset");
     repeat (19) @(negedge clock);
     if (dut.payload_oe !== 0 || user_io[59:7] !== {53{1'bz}}) $fatal(1, "reset isolation");
@@ -54,16 +54,16 @@ module FramePllPadsTb;
     select_slot(7);
     repeat (10) @(negedge clock);
     repeat (12) @(negedge clock);
-    if (user_edges != 22 || dut.design_id !== 7 || user_io[9:6] !== 4'b1111 || dut.pll_enable)
+    if (user_edges != 22 || dut.design_id !== 7 || {user_io[9:7], user_io[93]} !== 4'b1111 || dut.pll_enable)
       $fatal(1, "slot 7 output, clock count or EN");
   endtask
 
   logic [31:0] command;
   initial begin
     check_user();
-    select_slot(127);
+    select_slot(31);
     repeat (1100) @(negedge clock);
-    if (user_io !== {73{1'bz}} || dut.pll_enable) $fatal(1,"empty slot");
+    if (user_io !== 94'bz || dut.pll_enable) $fatal(1,"empty slot");
     select_slot(0);
     repeat (150) @(negedge clock);
     if (dut.selection_valid || user_io[11:8] !== 4'bzzzz) $fatal(1,"acquisition isolation");
@@ -87,7 +87,7 @@ module FramePllPadsTb;
     if (ref_edges < 32 || command !== 32'h03000000 || user_io[8] !== 1)
       $fatal(1, "bad XIP command or UART idle");
     check_user();
-    $display("FRAME PLL PADS PASS 7 -> 127 -> 0 (abort) -> 7 -> 0 (XIP) -> 7");
+    $display("FRAME PLL PADS PASS 7 -> 31 -> 0 (abort) -> 7 -> 0 (XIP) -> 7");
     $finish;
   end
   initial begin #150000; $fatal(1, "PLL pads timeout"); end

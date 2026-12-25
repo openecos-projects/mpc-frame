@@ -2,17 +2,17 @@
 
 [中文说明](../cn/pll.md)
 
-[FrameTop](../../rtl/FrameTop.sv) instantiates exactly one `PLL_TOP u_pll`. Slots 0–127 use the same controls. Only the selected, populated slot can receive a clock and drive pads. All clock modes also work with the reference design disabled.
+[FrameTop](../../rtl/FrameTop.sv) instantiates exactly one `PLL_TOP u_pll`. Slots 0–31 use the same controls. Only the selected, populated slot can receive a clock and drive pads. All clock modes also work with the reference design disabled.
 
 ## User design
 
-Use the [`mpc73-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
+Use the [`mpc94-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
 Run `make export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
 ## Board procedure
 
-Keep the 50 MHz board clock running. Connect `slot_sel[6:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. The [UART manager](control-plane.md) uses the same 13 high bits of the 20-bit profile, with the slot in the low seven bits.
+Keep the 50 MHz board clock running. Connect `slot_sel[4:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. The [UART manager](control-plane.md) uses the same 13 high bits of the 20-bit profile, with the slot in the low seven bits.
 
 | `pll_en` | `pll_bp` | N | SELECT | OD | Example word | Slot clock |
 | --- | --- | --- | --- | --- | --- | --- |

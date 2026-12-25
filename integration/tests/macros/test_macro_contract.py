@@ -101,7 +101,7 @@ class MacroContractTest(unittest.TestCase):
         def plan(second):
             write_json(manifest, {'reference': False, 'macros': [
                 {'slot': slot, 'rtl_export': path.relative_to(self.root).as_posix()}
-                for slot, path in [(1, first), (127, second)]]})
+                for slot, path in [(1, first), (31, second)]]})
         plan(second)
         with self.assertRaisesRegex(MacroError, 'definition collision: MacroTop'):
             integrate.assembly(self.root, manifest, {})
@@ -183,7 +183,7 @@ endmodule
         fixture(other, 'b' * 32, 71, top='OtherMacro')
         entries = []
         originals = {}
-        for slot, user, uid, value in [(1, self.user, 'a' * 32, 23), (127, other, 'b' * 32, 71)]:
+        for slot, user, uid, value in [(1, self.user, 'a' * 32, 23), (31, other, 'b' * 32, 71)]:
             gate_netlist(user, uid, value)
             path = user / 'backend/design.v'
             # Both tops are distinct, but synthesis retained a shared internal name.
@@ -290,7 +290,7 @@ endmodule
         manifest = self.root / 'assembly.json'
         write_json(manifest, {'reference': False, 'macros': [
             {'slot': slot, 'rtl_export': archive.relative_to(self.root).as_posix()}
-            for slot, archive in [(1, first), (2, first), (127, second)]]})
+            for slot, archive in [(1, first), (2, first), (31, second)]]})
         original = manifest.read_bytes()
         resolved = integrate.assembly(self.root, manifest, {})
         expected = list(dict.fromkeys(entry['artifact'] for entry in resolved[1]))
@@ -355,11 +355,11 @@ endmodule
                  'cell': cell_name({'uid': 'a' * 32, 'top': 'MacroTop'}),
                  'netlist': 'backend/design.v'}
         manifest = self.user / 'assembly.json'
-        write_json(manifest, {'reference': False, 'macros': [entry, {**entry, 'slot': 127}]})
+        write_json(manifest, {'reference': False, 'macros': [entry, {**entry, 'slot': 31}]})
         original = manifest.read_bytes()
         output = self.root / 'build/assembly'
         result, entries, _ = integrate.generate(self.root, manifest, output, available)
-        self.assertEqual([item['slot'] for item in result['slots']], [1, 127])
+        self.assertEqual([item['slot'] for item in result['slots']], [1, 31])
         self.assertEqual(entries[0]['artifact'], entries[1]['artifact'])
         identifier = entries[0]['artifact']
         meta = verify(self.root / 'build/macros' / identifier)
@@ -376,7 +376,7 @@ endmodule
         self.assertEqual(integrate.assembly(self.root, manifest, available)[0], result)
         self.assertEqual(manifest.read_bytes(), original)
         before = (output / 'assembly.lock.json').read_bytes()
-        for invalid in ([entry, entry], [{**entry, 'slot': 0}], [{**entry, 'slot': 128}],
+        for invalid in ([entry, entry], [{**entry, 'slot': 0}], [{**entry, 'slot': 32}],
                         [{**entry, 'physical': {}}], [{**entry, 'dependencies': ['missing']}],
                         [{**entry, 'cell': 'WrongMacro'}], [{**entry, 'view': 'rtl'}],
                         [{**entry, 'view': []}]):
@@ -450,10 +450,10 @@ endmodule
                 module fifo''' + ports + '''
                   assign bus.data = a;
                 endmodule
-                module MacroTop(input wire clock, reset, input wire [72:0] io_in,
-                  output wire [72:0] io_out, io_oe);
+                module MacroTop(input wire clock, reset, input wire [93:0] io_in,
+                  output wire [93:0] io_out, io_oe);
                   channel bus(); fifo u_fifo(.bus(bus), .a(io_in[7:0]));
-                  assign io_out = {65'b0, bus.data}; assign io_oe = 73'hff;
+                  assign io_out = {86'b0, bus.data}; assign io_oe = 94'hff;
                 endmodule''')
                 package = export_rtl(self.user, *prepare(self.user))
                 plan = self.root / 'interface-assembly.json'

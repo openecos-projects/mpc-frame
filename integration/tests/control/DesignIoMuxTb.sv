@@ -2,10 +2,10 @@
 module DesignIoMuxTb;
   timeunit 1ns; timeprecision 1ps;
   logic enable;
-  logic [6:0] id;
-  logic [127:0][7:0] data, oe;
+  logic [4:0] id;
+  logic [31:0][7:0] data, oe;
   wire [7:0] dense_data, dense_oe, sparse_data, sparse_oe, small_data, small_oe;
-  localparam logic [127:0] PRESENT = 128'h80000000000000008000000000000003;
+  localparam logic [31:0] PRESENT = 32'h80008003;
 
   DesignIoMux #(.IO_WIDTH(8)) dense(enable, id, data, oe, dense_data, dense_oe);
   DesignIoMux #(.IO_WIDTH(8), .DESIGN_PRESENT(PRESENT)) sparse(
@@ -22,8 +22,8 @@ module DesignIoMuxTb;
 
   initial begin
     enable = 1;
-    for (int i = 0; i < 128; i++) begin
-      id = i[6:0];
+    for (int i = 0; i < 32; i++) begin
+      id = i[4:0];
       data = 'x;
       oe = 'z;
       data[i] = i[7:0];
@@ -45,7 +45,7 @@ module DesignIoMuxTb;
       $fatal(1, "selected X/Z lost");
     enable = 0; expect_idle();
     enable = 1'bx; expect_idle();
-    enable = 1; id = 7'b000000x; expect_idle();
+    enable = 1; id = 5'b0000x; expect_idle();
     id = 'z; expect_idle();
     $display("IO MUX FOUR-STATE PASS");
     $finish;

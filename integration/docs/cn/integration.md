@@ -4,7 +4,7 @@
 
 用户通过 [User Kit](https://github.com/openecos-projects/mpc-user-kit) 提交完整的 RTL tar 包。框架与用户宏分别进行后端实现。集成方负责统一命名、管理各宏的物理和时序视图，并完成版图合并。这里处理 RTL、信号网表和测试，导出的逻辑交付包不包含用户宏的 GDS、LEF 或 Liberty。
 
-宏边界采用 [`mpc73-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[72:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
+宏边界采用 [`mpc94-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[93:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
 
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
@@ -42,7 +42,7 @@ make tapeout-export ASSEMBLY=/path/to/assembly.json TAPEOUT_OUTPUT=dist/tapeout-
 | `macros` | 必填；空数组表示没有用户宏 |
 | `reference` | 默认 true，启用 slot 0 的 reference |
 | `format` | 默认 1，一般无需填写 |
-| `slot` | 每个宏必填，取值 1..127，不能重复 |
+| `slot` | 每个宏必填，取值 1..31，不能重复 |
 | `netlist` | 单文件用字符串；多文件或编译条件用 sources/include_dirs/defines 对象 |
 | `rtl_export` | 可选，原 User Kit 的 RTL tar；自动读取 UID、cell、说明、依赖和测试 |
 | `uid`、`cell` | 有 rtl_export 时省略；否则从原 artifact.json 填写。显式填写时必须与导出一致 |

@@ -2,17 +2,17 @@
 
 [English](../en/pll.md)
 
-[FrameTop](../../rtl/FrameTop.sv) 固定实例化一颗 `PLL_TOP u_pll`。槽位 0 和 1–127 使用同一套配置，只有被选中且存在的设计能开钟和驱动 IO。禁用参考设计也可使用全部时钟模式。
+[FrameTop](../../rtl/FrameTop.sv) 固定实例化一颗 `PLL_TOP u_pll`。槽位 0 和 1–31 使用同一套配置，只有被选中且存在的设计能开钟和驱动 IO。禁用参考设计也可使用全部时钟模式。
 
 ## 用户设计
 
-采用 [`mpc73-v1` 接口](io-map.md)，工作时钟只接 `clock`。`macro.json`、导出包和[组装条目](integration.md)均不接受时钟源字段。用户无需实例化 PLL 或增加配置端口。模板用理想 50 MHz 时钟做功能测试。对 UART 等依赖频率的逻辑，请与集成方约定工作频率、分频参数和时序预算。
+采用 [`mpc94-v1` 接口](io-map.md)，工作时钟只接 `clock`。`macro.json`、导出包和[组装条目](integration.md)均不接受时钟源字段。用户无需实例化 PLL 或增加配置端口。模板用理想 50 MHz 时钟做功能测试。对 UART 等依赖频率的逻辑，请与集成方约定工作频率、分频参数和时序预算。
 
 `make export` 后可用同一份 RTL 包验证多个频点。网表也沿用单时钟端口，需确认实现满足目标频率。用户逻辑应允许时钟停止，并在复位时关闭输出。
 
 ## 板级操作
 
-持续提供 50 MHz 板钟，按[板级引脚](io-map.md)连接 `slot_sel[6:0]` 与 13 根 PLL 输入。配置字从高到低为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`。硬接线模式下保持 `mgmt_en=0`，按[复位协议](design-control.md)锁存设置。通过[管理 UART](control-plane.md)接管时，同样的 13 位放在 20 位命令载荷的高位，槽号占低 7 位。
+持续提供 50 MHz 板钟，按[板级引脚](io-map.md)连接 `slot_sel[4:0]` 与 13 根 PLL 输入。配置字从高到低为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`。硬接线模式下保持 `mgmt_en=0`，按[复位协议](design-control.md)锁存设置。通过[管理 UART](control-plane.md)接管时，同样的 13 位放在 20 位命令载荷的高位，槽号占低 7 位。
 
 | `pll_en` | `pll_bp` | N | SELECT | OD | 13 位配置示例 | 用户时钟 |
 | --- | --- | --- | --- | --- | --- | --- |
