@@ -12,7 +12,7 @@
 
 ## 板级操作
 
-持续提供 50 MHz 板钟，按[板级引脚](io-map.md)连接 `slot_sel[4:0]` 与 13 根 PLL 输入。配置字从高到低为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`。硬接线模式下保持 `mgmt_en=0`，按[复位协议](design-control.md)锁存设置。通过[管理 UART](control-plane.md)接管时，同样的 13 位放在 20 位命令载荷的高位，槽号占低 7 位。
+持续提供 50 MHz 板钟，按[板级引脚](io-map.md)连接 `slot_sel[4:0]` 与 13 根 PLL 输入。配置字从高到低为 `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`。硬接线模式下保持 `mgmt_en=0`，按[复位协议](design-control.md)锁存设置。通过[管理 UART](control-plane.md)接管时，20 位配置字的 `[19:7]` 沿用这 13 位 PLL 配置，`[6:5]` 是保留位，必须写零，`[4:0]` 为槽号（0–31）。
 
 | `pll_en` | `pll_bp` | N | SELECT | OD | 13 位配置示例 | 用户时钟 |
 | --- | --- | --- | --- | --- | --- | --- |

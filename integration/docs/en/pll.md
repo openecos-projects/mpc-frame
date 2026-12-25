@@ -12,7 +12,7 @@ Run `make export`. The same RTL archive can be exercised at multiple frequencies
 
 ## Board procedure
 
-Keep the 50 MHz board clock running. Connect `slot_sel[4:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. The [UART manager](control-plane.md) uses the same 13 high bits of the 20-bit profile, with the slot in the low seven bits.
+Keep the 50 MHz board clock running. Connect `slot_sel[4:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. In the 20-bit [UART profile](control-plane.md), bits `[19:7]` carry the same PLL settings and bits `[4:0]` select the slot (0–31). Set the reserved bits `[6:5]` to zero.
 
 | `pll_en` | `pll_bp` | N | SELECT | OD | Example word | Slot clock |
 | --- | --- | --- | --- | --- | --- | --- |
