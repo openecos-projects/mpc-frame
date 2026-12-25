@@ -170,11 +170,7 @@ def frame(project, view, args):
     if text.count(marker) != 1:
         raise ValueError("PLL requires a 50 MHz board clock")
     timing.write_text(text.replace(marker, marker + clocks))
-    # Shared 1.2 V rails for the abstract layout experiment only.
-    pins = {'VDD': ('AVDD', 'DVDD', 'DVDD_DRV'), 'VSS': ('AVSS', 'DVSS', 'DVSS_DRV')}
-    rules = [f'  {{net_name = "{net}", instance_pin_name = "{pin}", is_power = {str(net == "VDD").lower()}}},'
-             for net, group in pins.items() for pin in group]
-    physical = physical.replace('global_connect = [', 'global_connect = [\n' + '\n'.join(rules))
+    # PLL supply domains are reserved for the chip-level power plan.
     # ECC's IO-cell floorplan leaves external package pins without routing
     # shapes. Sizer's post-CTS global router requires a shape on each pin.
     skip = 'timing_optimization' if args.optimization == 'diff_opt' else 'diff_opt'
@@ -273,17 +269,21 @@ def signoff(ecc, project):
         raise RuntimeError('\n'.join(errors))
 
 
-def check_pll_layout(layout):
+def check_pll_layout(layout, *, supplies='unconnected'):
     """Cross-check one placed PLL and its logical pin associations in ECC's DEF."""
     instances = []
     pins = set()
     rails = {'VDD': set(), 'VSS': set()}
+    supply_pins = {'AVDD', 'DVDD', 'DVDD_DRV', 'AVSS', 'DVSS', 'DVSS_DRV'}
     with gzip.open(layout, 'rt') as stream:
         for line in stream:
             if 'PLL_TOP' in line:
                 instances.append(line.strip())
             if '( u_pll ' in line:
                 pins.update(re.findall(r'\( u_pll (\S+) \)', line))
+            if supplies == 'unconnected' and supply_pins.intersection(
+                    re.findall(r'\(\s*(?:\*|u_pll)\s+(\S+)\s*\)', line)):
+                raise ValueError('unexpected PLL supply connection in the filled DEF')
             if line.startswith(('- VDD ', '- VSS ')):
                 rails[line.split()[1]].update(re.findall(r'\( (?:\*|u_pll) (\S+) \)', line))
     if len(instances) != 1 or not re.match(r'- u_pll PLL_TOP\s+\+ (?:FIXED|PLACED) ', instances[0]):
@@ -292,9 +292,12 @@ def check_pll_layout(layout):
     expected.update(f'N[{i}]' for i in range(8))
     if expected - pins:
         raise ValueError(f'missing PLL signal pins: {sorted(expected - pins)}')
-    for rail, names in [('VDD', {'AVDD', 'DVDD', 'DVDD_DRV'}), ('VSS', {'AVSS', 'DVSS', 'DVSS_DRV'})]:
-        if not names <= rails[rail]:
-            raise ValueError(f'incomplete PLL supply mapping on {rail}')
+    if supplies == 'shared':
+        for rail, names in [('VDD', {'AVDD', 'DVDD', 'DVDD_DRV'}), ('VSS', {'AVSS', 'DVSS', 'DVSS_DRV'})]:
+            if not names <= rails[rail]:
+                raise ValueError(f'incomplete PLL supply mapping on {rail}')
+    elif supplies != 'unconnected':
+        raise ValueError('unknown PLL supply contract')
     return instances[0]
 
 
@@ -467,8 +470,11 @@ def check_drc(project, *, workspace_name='impl', archived=None):
         stats = completed('synthesis') / 'feature/synthesis_stat.json'
         if json.loads(stats.read_text())['design']['num_cells_by_type'].get('PLL_TOP') != 1:
             raise ValueError('ECC synthesis did not preserve one PLL_TOP')
-        summary.update(scope='filled_def_with_abstract_pll', pll=check_pll_layout(layout),
+        supplies = lock['pll'].get('supplies', 'shared')
+        summary.update(scope='filled_def_with_abstract_pll', pll=check_pll_layout(layout, supplies=supplies),
                        pll_commit=pll.COMMIT, gds_verified=False)
+        if 'supplies' in lock['pll']:
+            summary['pll_supplies'] = supplies
         evidence.extend([stats, project / 'timing.toml', project / 'ecc.toml'])
     else:
         gds = filler / 'output/FrameTop_filler.gds'

@@ -18,7 +18,7 @@ MGMT_SOURCES := -I integration/tests/management -I integration/tests/management/
 	$(MGMT_CPU) $(MGMT_RTL) integration/rtl/FrameClockGate.sv \
 	integration/rtl/FrameDesignControl.sv integration/rtl/DesignIoMux.sv \
 	integration/rtl/FramePllControl.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v" \
-	integration/rtl/FrameTop.sv
+	integration/rtl/FramePllSim.sv integration/rtl/FrameTop.sv
 
 .PHONY: management-test
 management-test: pll-verify management-core-test management-host-test

@@ -146,7 +146,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         (staging / 'checks').mkdir()
         (staging / 'checks/timescale.svh').write_text('`timescale 1ns/1ps\n')
         sim, synth = ['checks/timescale.svh', *common], ['+define+SYNTHESIS', *common]
-        sim.append('pll/verilog/PLL_TOP.behavioral.v')
+        sim.append('pll/' + pll.MODEL)
+        sim.append(copy(root / 'integration/rtl/FramePllSim.sv', 'rtl/FramePllSim.sv'))
         # ECC needs the explicit attribute on the vendor's empty module.
         stub = (staging / 'pll/verilog/PLL_TOP.blackbox.v').read_text()
         (staging / 'checks/PLL_TOP.sv').write_text('(* blackbox *) ' + stub)
@@ -215,7 +216,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
                  'defines': {line.removeprefix('+define+'): None for line in common if line.startswith('+define+')}}
         # Reference contains legacy defparam; collect definitions without the
         # public macro language restrictions.
-        frame_names = {'FrameTop', 'PLL_TOP'}
+        frame_names = {'FrameTop', 'PLL_TOP', 'FramePllSim'}
         def collect_frame_name(node):
             if (isinstance(node, syntax.SyntaxNode) and node.kind in DECLARATIONS
                     and node.parent is not None
@@ -294,7 +295,10 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'For slot 0, GPIO 0..53 use pads 19..72 and GPIO 54..60 use pads 0..6.',
             'pll_en=0 selects 50 MHz direct. With pll_en=1, BP gives 25 MHz or use 25*N*(1+SELECT)/2^OD MHz.',
             'Examples for direct, BP and 100 MHz are 0x0000, 0x1800 and 0x1103 respectively.',
-            'N must be 20..48 for SELECT=0 or 17..24 for SELECT=1 in multiply mode.',
+            'Multiply mode accepts only 100, 150, 200, 250, 300, 350 or 400 MHz with a legal VCO.',
+            'Use the MHz value with management/host.py start. See rtl/FramePllDecode.sv for all tuples.',
+            'PLL supplies AVDD, AVSS, DVDD, DVSS, DVDD_DRV and DVSS_DRV are open for system integration.',
+            'Only rtl/FramePllSim.sv supplies the model in pll/verilog/PLL_TOP.behavioral.v.',
             f"PLL output timing target {timing['hz']} Hz. Verify each intended operating mode separately.",
         ])
         notes.append('Abstract PLL only. No PLL GDS. Keep downloaded views out of public releases.')
@@ -320,7 +324,8 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'io_pad_by_bit': list(range(7, 73)) + list(range(7)),
             'reference_hz': firmware_hz,
             'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
-                    'instance': 'u_pll', 'timing': timing},
+                    'instance': 'u_pll', 'timing': timing, 'supplies': 'unconnected',
+                    'simulation_model': 'pll/' + pll.MODEL, 'multiply_mhz': list(range(100, 401, 50))},
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
             'files': {p.relative_to(staging).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                       for p in sorted(staging.rglob('*')) if p.is_file()},

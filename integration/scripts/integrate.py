@@ -292,7 +292,7 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
     return config, sorted(entries, key=lambda entry: entry["slot"]), used
 
 
-FRAME_NAMES = {"FrameTop", "FramePllControl", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
+FRAME_NAMES = {"FrameTop", "FramePllControl", "FramePllSim", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
                "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"} | set(management.RTL) | management.cpu()[0]
 
 
@@ -395,7 +395,13 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         common.extend(relative(root / f'integration/rtl/{name}.sv') for name in management.RTL)
         common.append(relative(root / "integration/rtl/FramePllControl.sv"))
         sim, synth = list(common), list(common)
-        sim.append(relative(bundle / "verilog/PLL_TOP.behavioral.v"))
+        # Keep the original simulation model next to the generated file list.
+        # Include the upstream notice and verify the bytes after copying.
+        (staging / "pll/verilog").mkdir(parents=True)
+        for view in ("README.md", pll.MODEL):
+            shutil.copy2(bundle / view, staging / "pll" / view)
+        pll.verify(staging / "pll", ("README.md", pll.MODEL))
+        sim.extend(["pll/" + pll.MODEL, relative(root / "integration/rtl/FramePllSim.sv")])
         stub = (bundle / "verilog/PLL_TOP.blackbox.v").read_text()
         (staging / "PLL_TOP.sv").write_text("(* blackbox *) " + stub)
         synth += ["+define+SYNTHESIS", "PLL_TOP.sv"]
@@ -438,9 +444,14 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         # All validation succeeds before replacing previous generated inputs.
         with output.with_name(output.name + ".lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            expected_files = {path.name for path in staging.iterdir()}
-            actual_files = {path.name for path in output.iterdir()
-                            if path.suffix in {".sv", ".svh", ".f", ".json"}} if output.is_dir() else set()
+            def generated_files(directory):
+                files = {p.name for p in directory.iterdir() if p.suffix in {".sv", ".svh", ".f", ".json"}}
+                files.update(str(p.relative_to(directory)) for p in (directory / "pll").rglob("*")
+                             if p.is_file())
+                return files
+
+            expected_files = generated_files(staging)
+            actual_files = generated_files(output) if output.is_dir() else set()
             if (expected_files == actual_files
                     and all((output / name).is_file()
                             and (output / name).read_bytes() == (staging / name).read_bytes()

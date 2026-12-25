@@ -101,24 +101,18 @@ module FrameTop (
   wire pll_source, pll_gate;
   wire pll_selected = (bypass || multiply) && (|design_selected);
   wire refclk, pll_enable, pll_reset;
-`ifndef SYNTHESIS
-  wire pll_vdd, pll_vss;
-  assign pll_vdd = 1'b1;
-  assign pll_vss = 1'b0;
-`endif
+`ifdef SYNTHESIS
   (* keep, dont_touch = "true" *)
   PLL_TOP u_pll (
+    // Leave all six terminals open for the chip-level power plan.
+    .AVDD(), .AVSS(), .DVDD(), .DVSS(), .DVDD_DRV(), .DVSS_DRV(),
+`else
+  FramePllSim u_pll (
+`endif
     .REFCLK(refclk), .EN(pll_enable), .BP(bypass),
     .N(multiply ? pll_config[10:3] : 8'd32), .SELECT(multiply && pll_config[2]),
     .OD(multiply ? pll_config[1:0] : 2'b11),
-    .CKOUT1(pll_source), .CKOUT2(), .CKTST(),
-`ifdef SYNTHESIS
-    // Power terminals are connected by the physical global_connect rules.
-    .AVDD(), .AVSS(), .DVDD(), .DVSS(), .DVDD_DRV(), .DVSS_DRV()
-`else
-    .AVDD(pll_vdd), .AVSS(pll_vss), .DVDD(pll_vdd), .DVSS(pll_vss),
-    .DVDD_DRV(pll_vdd), .DVSS_DRV(pll_vss)
-`endif
+    .CKOUT1(pll_source), .CKOUT2(), .CKTST()
   );
   FramePllControl u_pll_control (
     .board_clock(frame_clock), .request(pll_selected),

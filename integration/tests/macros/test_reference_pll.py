@@ -9,11 +9,31 @@ from unittest.mock import patch
 from fixtures import ROOT
 import pll
 import ecc_flow
+import integrate
 from export_tapeout import export
 from mpc_macro.macro_contract import MacroError
 
 
 class ReferencePllTest(unittest.TestCase):
+    def test_assembly_model_is_local_verified_and_repaired(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
+            path = Path(tmp)
+            plan = path / 'assembly.json'
+            plan.write_text('{"reference":false,"macros":[]}')
+            output = path / 'assembly'
+            integrate.generate(ROOT, plan, output, {})
+            model = output / 'pll' / pll.MODEL
+            self.assertEqual(hashlib.sha256(model.read_bytes()).hexdigest(), pll.FILES[pll.MODEL])
+            sim = (output / 'simulation.f').read_text().splitlines()
+            self.assertEqual(sim.count('pll/' + pll.MODEL), 1)
+            self.assertNotIn(pll.MODEL, (output / 'synthesis.f').read_text())
+            before = model.stat().st_ino
+            integrate.generate(ROOT, plan, output, {})
+            self.assertEqual(model.stat().st_ino, before)
+            model.write_text('damaged')
+            integrate.generate(ROOT, plan, output, {})
+            self.assertEqual(hashlib.sha256(model.read_bytes()).hexdigest(), pll.FILES[pll.MODEL])
+
     def test_unavailable_reference_slot(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
             path = Path(tmp)

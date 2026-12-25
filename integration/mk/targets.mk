@@ -81,7 +81,7 @@ io-contention-test: pll-verify management-cpu
 		integration/rtl/FrameClockGate.sv integration/rtl/FrameDesignControl.sv integration/rtl/DesignIoMux.sv \
 		--timescale 1ns/1ps --sched-zero-delay integration/reference/dv/verilator/pll.vlt \
 		integration/rtl/FramePllControl.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v" \
-		$(MGMT_RTL) $(MGMT_CPU) +incdir+integration/tests/frame integration/rtl/FrameTop.sv \
+		$(MGMT_RTL) $(MGMT_CPU) +incdir+integration/tests/frame integration/rtl/FramePllSim.sv integration/rtl/FrameTop.sv \
 		integration/tests/frame/FrameIoContentionTb.sv
 	@$(CONTENTION_TEST_DIR)/VFrameIoContentionTb
 

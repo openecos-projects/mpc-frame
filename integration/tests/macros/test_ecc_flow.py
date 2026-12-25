@@ -85,6 +85,9 @@ class EccProjectTest(unittest.TestCase):
             self.assertEqual(config['params']['macro']['placements'],
                              [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
             self.assertEqual(config['design']['top'], 'FrameTop')
+            connections = config['params']['floorplan']['pdn_generator']['global_connect']
+            self.assertFalse({'AVDD', 'AVSS', 'DVDD', 'DVSS', 'DVDD_DRV', 'DVSS_DRV'} &
+                             {rule['instance_pin_name'] for rule in connections})
             self.assertEqual(config['flow']['preset'], 'rtl2gds')
             self.assertEqual(config['flow']['skip_steps'], ['timing_optimization'])
             sources = (project / 'filelist.f').read_text().splitlines()
@@ -106,6 +109,13 @@ class EccProjectTest(unittest.TestCase):
             self.assertIn('FRAME_PLL_PERIOD_NS 4.000000000',
                           (project / 'handoff/constraints/FrameTop.sdc').read_text())
             self.assertEqual(sources.count('handoff/checks/PLL_TOP.sv'), 1)
+            self.assertFalse(any('FramePllSim' in item or 'PLL_TOP.behavioral' in item for item in sources))
+            lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())['pll']
+            self.assertEqual(lock['supplies'], 'unconnected')
+            self.assertEqual(lock['multiply_mhz'], list(range(100, 401, 50)))
+            sim = (project / 'handoff/simulation.f').read_text().splitlines()
+            self.assertEqual(sim.count(lock['simulation_model']), 1)
+            self.assertEqual(sim.count('rtl/FramePllSim.sv'), 1)
             self.assertEqual(timing['timing_exceptions'], '')
 
     @patch.dict('os.environ', PLL_TIMING='bp')

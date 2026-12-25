@@ -201,6 +201,18 @@ class EccDrcTest(unittest.TestCase):
                 with self.subTest(missing=missing), self.assertRaises(ValueError):
                     self.layout.write_bytes(gzip.compress(layout.replace(missing, 'missing').encode()))
                     ecc_flow.check_drc(self.project)
+            self.write(self.project / 'handoff/tapeout.lock.json',
+                       {'pll': {'commit': pll.COMMIT, 'supplies': 'unconnected'}})
+            open_layout = f'{instance}\n{pins}\n'
+            self.layout.write_bytes(gzip.compress(open_layout.encode()))
+            self.capture()
+            self.assertEqual(ecc_flow.check_drc(self.project)['pll_supplies'], 'unconnected')
+            for pin in ('AVDD', 'AVSS', 'DVDD', 'DVSS', 'DVDD_DRV', 'DVSS_DRV'):
+                for target in ('*', 'u_pll'):
+                    with self.subTest(target=target, pin=pin), self.assertRaisesRegex(ValueError, 'supply'):
+                        tied = open_layout + f'- RAIL ( {target} {pin} ) ;\n'
+                        self.layout.write_bytes(gzip.compress(tied.encode()))
+                        ecc_flow.check_pll_layout(self.layout)
 
     def test_successful_process_with_bad_evidence_fails(self):
         for path, key, value in [

@@ -4,6 +4,8 @@
 
 Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, Liberty, constraints and provenance. The lock records the target in `pll.timing` and reference firmware frequency in `reference_hz`.
 
+Only `simulation.f` loads `pll/verilog/PLL_TOP.behavioral.v` and `rtl/FramePllSim.sv`. In the lock, `pll.simulation_model` names the model, `pll.multiply_mhz` lists seven frequencies and `pll.supplies=unconnected` reserves six supply pins for integration.
+
 In `tapeout.lock.json`, `interface` is `mpc73-v1` and `management` records CPU provenance, configuration pins, UART rate and word size. `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for each user bit. The management/ directory contains firmware source, the [host tool](control-plane.md) and licensing information.
 
 FrameTop exposes 98 signal pins. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.

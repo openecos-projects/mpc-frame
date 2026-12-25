@@ -8,7 +8,7 @@ The default [assembly](../../assembly.json) uses the slot 0 reference SoC with i
 
 After DRC, `make management-audit ECC_RUN=chip-drc` verifies 98 signal pads, port directions, wiring, slot clock gates, PLL and tool and source digests. The default assembly has only the reference SoC in slot 0.
 
-After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test checks isolation of empty slots and verifies the clock period and first flash read in four slot 0 configurations. The BP pin selects 25 MHz while the manager is enabled and idle. Setting the dedicated pins to `20,1,3` selects 125 MHz. UART takeover selects 100 MHz and the hardware mask restores 50 MHz. These are functional simulations. Operating frequencies require separate timing verification.
+After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test checks isolation of empty slots and verifies the clock period and first flash read in four slot 0 configurations. The BP pin selects 25 MHz while the manager is enabled and idle. Setting the dedicated pins to `20,1,2` selects 250 MHz. UART takeover selects 100 MHz and the hardware mask restores 50 MHz. These are functional simulations. Operating frequencies require separate timing verification.
 
 ## Environment
 
@@ -31,7 +31,7 @@ make mapped-reference-test ECC_RUN=chip-drc
 
 `make ecc-drc` creates an independent project named `reference-drc` by default. Pass `ASSEMBLY` and `LIBRARIES` as needed. ECC runs from synthesis through the built-in DRC on the filled DEF. After an interruption, `make ecc-resume ECC_RUN=chip-drc` continues the same range. Specify the original run name for status and resume. Use a new name after input changes. This range ends at DRC and omits the subsequent signoff commands.
 
-ECC runs through filler first. The wrapper records the filler attempt and hashes of its DEF and Verilog in `drc-inputs.json` before ECC continues to LVS and DRC. Resume checks these inputs. Start a fresh run if checks already ran without a capture. Acceptance requires active net connectivity, zero routing violations, matching entity counts and no signal, VDD or VSS opens or shorts. It checks both input requests, attempt IDs, detailed reports and the `quality.lvs.clean` and `quality.drc.clean` gates. The audit checks one placed PLL with signal and rail connections. See [PLL coverage](pll.md) for the abstract macro.
+ECC runs through filler first. The wrapper records the filler attempt and hashes of its DEF and Verilog in `drc-inputs.json` before ECC continues to LVS and DRC. Resume checks these inputs. Start a fresh run if checks already ran without a capture. Acceptance requires active net connectivity, zero routing violations, matching entity counts and no signal, VDD or VSS opens or shorts. It checks both input requests, attempt IDs, detailed reports and the `quality.lvs.clean` and `quality.drc.clean` gates. The audit checks one placed PLL, its signal pins and the supply contract in the handoff. Six PLL supply pins are open pending power integration and revalidation. See [PLL coverage](pll.md) for the abstract macro.
 
 On success `build/ecc/chip-drc/drc-summary.json` records the evidence with `input_binding=precheck`. Run `make ecc-audit` for read-only verification. For archived DEF checks, set `ECC_ARCHIVED_SUMMARY` to a trusted existing summary. Set `ECC_WORKSPACE` for a direct fork of impl. These audits use `archived_def` and can check the historical DEF hash and surviving reports. They cannot establish a pre-check netlist digest retroactively.
 

@@ -8,7 +8,7 @@
 
 `make management-audit ECC_RUN=chip-drc` 在 DRC 通过后核对 98 个信号 pad、顶层端口方向、连线、槽位时钟门、PLL、工具和源码摘要。默认组装仅包含槽 0 的参考 SoC。
 
-综合完成后运行 `make mapped-reference-test ECC_RUN=chip-drc`。测试检查空槽隔离，并在四种配置下核对槽 0 的时钟周期和首条 Flash 读命令。管理核使能但尚未接管时，硬接线 BP 提供 25 MHz。独立引脚设置 `20,1,3` 时输出 125 MHz。UART 接管后输出 100 MHz，硬件屏蔽后恢复为 50 MHz。综合网表仿真只检查功能，实际频率还需时序验证。
+综合完成后运行 `make mapped-reference-test ECC_RUN=chip-drc`。测试检查空槽隔离，并在四种配置下核对槽 0 的时钟周期和首条 Flash 读命令。管理核使能但尚未接管时，硬接线 BP 提供 25 MHz。独立引脚设置 `20,1,2` 时输出 250 MHz。UART 接管后输出 100 MHz，硬件屏蔽后恢复为 50 MHz。综合网表仿真只检查功能，实际频率还需时序验证。
 
 ## 环境
 
@@ -31,7 +31,7 @@ make mapped-reference-test ECC_RUN=chip-drc
 
 `make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
 
-ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。核对一颗已放置的 PLL 和信号、电源引脚关联。PLL 范围见 [PLL 文档](pll.md)。
+ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。核对一颗已放置的 PLL、信号引脚及交付清单指定的供电状态。当前六个 PLL 电源端留空，电源网络接入后需重新验证。PLL 范围见 [PLL 文档](pll.md)。
 
 成功后 `build/ecc/chip-drc/drc-summary.json` 记录证据和 `input_binding=precheck`。`make ecc-audit` 只读复核。复查已归档的 DEF 可指定 `ECC_ARCHIVED_SUMMARY` 指向可信的既有摘要，直接从 impl 派生的工作区另指定 `ECC_WORKSPACE`。这种复核标记为 `archived_def`，只能确认历史 DEF 摘要和现存报告，无法补证检查前的网表摘要。
 
