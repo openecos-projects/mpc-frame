@@ -1,7 +1,7 @@
 // Adapter from the FrameTop payload bus to the fixed reference SoC IO map.
 
 module ReferenceDesign0 #(
-  parameter int IO_WIDTH = 94
+  parameter int IO_WIDTH = 109
 ) (
   input  logic [IO_WIDTH-1:0] io_in,
   input  logic clock,

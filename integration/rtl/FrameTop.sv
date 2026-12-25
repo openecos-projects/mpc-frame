@@ -2,22 +2,20 @@
 module FrameTop (
   input wire clock, reset,
   input wire [4:0] slot_sel,
-  input wire pll_en, pll_bp,
-  input wire [7:0] pll_n,
-  input wire pll_select,
-  input wire [1:0] pll_od,
+  input wire pll_en,
+  input wire [2:0] pll_cfg,
   input wire mgmt_en, mgmt_rx,
   output wire mgmt_tx,
-  inout wire [93:0] user_io
+  inout wire [108:0] user_io
 );
 
-  localparam int IO_WIDTH = 94;
+  localparam int IO_WIDTH = 109;
   localparam int DESIGN_COUNT = 32;
   localparam int DESIGN_ID_WIDTH = 5;
-  localparam int CONFIG_WIDTH = 13 + DESIGN_ID_WIDTH;
+  localparam int CONFIG_WIDTH = 4 + DESIGN_ID_WIDTH;
   localparam int PAYLOAD_WIDTH = IO_WIDTH;
 
-  wire [CONFIG_WIDTH-1:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
+  wire [CONFIG_WIDTH-1:0] cfg_pads = {pll_en, pll_cfg, slot_sel};
   wire [CONFIG_WIDTH-1:0] pin_profile;
   wire enable_manager, rx, tx, cpu_tx;
   wire frame_clock;
@@ -68,9 +66,16 @@ module FrameTop (
   wire [12:0] pll_config;
   wire [4:0] selected_slot;
   wire cpu_reset, cpu_run, claimed, isolate, pll_failed;
+  // Keep the pin decoder off the live clock path. Both configuration
+  // sources use the same isolated two-edge profile sampler.
+  wire [12:0] board_profile;
+  FramePllPreset u_preset (
+    .enable(pin_profile[8]), .cfg(pin_profile[7:5]), .profile(board_profile)
+  );
   FrameConfigControl u_config (
     .clock(frame_clock), .reset(frame_reset), .mgmt_en(enable_manager),
-    .claimed(claimed), .cpu_run(cpu_run), .pins(pin_profile), .cpu_profile(cpu_profile),
+    .claimed(claimed), .cpu_run(cpu_run), .pins({board_profile, pin_profile[4:0]}),
+    .cpu_profile(cpu_profile),
     .cpu_reset(cpu_reset), .isolate(isolate), .slot(selected_slot), .pll(pll_config)
   );
   assign tx = cpu_reset ? 1'b1 : cpu_tx;
@@ -154,7 +159,7 @@ module FrameTop (
   );
 
   // The first 73 pads carry the fixed slot-0 peripheral map. The
-  // remaining 21 connect straight through, independent of selector width.
+  // remaining 36 connect straight through, independent of selector width.
   for (genvar pad_index = 0; pad_index < IO_WIDTH; pad_index++) begin : g_frame_io
     localparam int BIT_INDEX = pad_index < 73 ? (pad_index + 66) % 73 : pad_index;
     assign payload_in[BIT_INDEX] = user_io_in[pad_index];

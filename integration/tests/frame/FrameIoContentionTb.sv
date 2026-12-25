@@ -1,6 +1,6 @@
 module FrameIoContentionTb;
 
-  localparam int IO_WIDTH = 94;
+  localparam int IO_WIDTH = 109;
   localparam int FIRST_PAD = 7;
   localparam time HALF_PERIOD = 10ns;
 
@@ -19,15 +19,14 @@ module FrameIoContentionTb;
       : 1'bz;
   end
 
-  wire [12:0] straps = 0;
+  wire [3:0] straps = 0;
   wire mgmt_tx;
   FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
-    .slot_sel(5'd2), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
-    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
+    .slot_sel(5'd2), .pll_en(straps[3]), .pll_cfg(straps[2:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
 
   always_comb begin
     payload_contention = |(
-      {test_io_oe[93:73], test_io_oe[6:0], test_io_oe[72:7]} & dut.payload_oe
+      {test_io_oe[108:73], test_io_oe[6:0], test_io_oe[72:7]} & dut.payload_oe
     );
   end
 
@@ -38,9 +37,9 @@ module FrameIoContentionTb;
     for (int bit_index = 0; bit_index < IO_WIDTH; ++bit_index) begin
       int pad;
       pad = bit_index < 73 ? (bit_index + FIRST_PAD) % 73 : bit_index;
-      test_io_out = 94'b1 << pad;
+      test_io_out = 109'b1 << pad;
       #1ns;
-      if (dut.observed_input !== (94'b1 << bit_index) || dut.payload_oe !== '0)
+      if (dut.observed_input !== (109'b1 << bit_index) || dut.payload_oe !== '0)
         $fatal(1, "payload bit %0d mapped incorrectly", bit_index);
     end
     test_io_out = '0;
@@ -69,12 +68,12 @@ module FrameIoContentionTb;
     if (payload_contention)
       $fatal(1, "contention remained after the external driver released IO");
 
-    test_io_oe[93] = 1;
-    test_io_out[93] = dut.payload_out[93];
+    test_io_oe[108] = 1;
+    test_io_out[108] = dut.payload_out[108];
     #1ns;
     if (!payload_contention || dut.design_id !== 5'd2)
       $fatal(1, "user pad contention was not detected");
-    test_io_oe[93] = 0;
+    test_io_oe[108] = 0;
     #1ns;
     if (payload_contention) $fatal(1, "user pad not released");
 

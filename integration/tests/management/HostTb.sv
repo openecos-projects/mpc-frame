@@ -4,10 +4,9 @@ module HostTb;
   localparam int TICKS = 16;
   logic clock = 0, reset = 1;
   always #10 clock = !clock;
-  tri [93:0] user_io;
+  tri [108:0] user_io;
   `include "Host.svh"
-  FrameTop dut (.slot_sel(5'd0), .pll_en(1'b0), .pll_bp(1'b0),
-    .pll_n(8'd0), .pll_select(1'b0), .pll_od(2'd0), .mgmt_en(1'b1), .*);
+  FrameTop dut (.slot_sel(5'd0), .pll_en(1'b0), .pll_cfg(3'd0), .mgmt_en(1'b1), .*);
   defparam dut.u_manager.uart.BIT_CYCLES = TICKS;
   logic [47:0] packet, answer;
   initial begin

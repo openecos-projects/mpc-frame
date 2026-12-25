@@ -3,7 +3,7 @@
 // separately on individual pads without any UNOPTFLAT exceptions.
 lint_off -rule UNOPTFLAT -file "*rtl-*.sv" -match "*__VdfgRegularize*"
 lint_off -rule UNOPTFLAT -file "*/netlist/design.v" -match "*__VdfgRegularize*"
-// With all 94 pads bidirectional, Verilator can name the packed top port
+// With all 109 pads bidirectional, Verilator can name the packed top port
 // itself for the same cross-bit path (e.g. user_io[9] to user_io[8]).
 lint_off -rule UNOPTFLAT -file "*FrameTop.sv" -match "*Circular combinational logic: 'user_io'*"
 // AssemblyTb drives bits 15..22 and observes bits 7..14 on one packed bus.

@@ -32,14 +32,13 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
   timeunit 1ns; timeprecision 1ps;
   logic clock;
   logic reset=1;
-  tri [93:0] pins;
+  tri [108:0] pins;
   logic [4:0] selected=0;
   assign pins[22:15] = 8'h3c;
-  wire [12:0] straps = 0;
+  wire [3:0] straps = 0;
   wire mgmt_tx;
   FrameTop dut (.clock(clock), .reset(reset), .user_io(pins),
-    .slot_sel(selected), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
-    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
+    .slot_sel(selected), .pll_en(straps[3]), .pll_cfg(straps[2:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   initial clock=0;
   always #10 clock=~clock;
   task automatic select_slot(input logic [4:0] value);

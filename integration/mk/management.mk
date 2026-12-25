@@ -1,4 +1,4 @@
-MGMT_RTL := integration/rtl/FrameBootRom.sv integration/rtl/FrameUart.sv integration/rtl/FramePllDecode.sv integration/rtl/FrameManager.sv integration/rtl/FrameConfigControl.sv
+MGMT_RTL := integration/rtl/FrameBootRom.sv integration/rtl/FrameUart.sv integration/rtl/FramePllDecode.sv integration/rtl/FramePllPreset.sv integration/rtl/FrameManager.sv integration/rtl/FrameConfigControl.sv
 MGMT_CPU := build/management/FrameMgmtCpu.sv
 .PHONY: management-rom-check management-cpu
 management-rom-check:

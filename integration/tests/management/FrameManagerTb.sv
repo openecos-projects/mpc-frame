@@ -5,16 +5,14 @@ module FrameManagerTb;
   parameter integer TICKS = 434;
   logic clock = 0, reset = 1, mgmt_en = 0;
   logic [4:0] slot_sel = 0;
-  logic [12:0] pins = 0;
-  tri [93:0] user_io;
+  logic [3:0] pins = 0;
+  tri [108:0] user_io;
   always #10 clock = !clock;
   `include "Host.svh"
-  // Prove that even opposite values on the former selector and PLL pads
-  // have no influence on the selected clock or slot, including in reset.
+  // Driving user pads during reset must not affect slot or clock selection.
   assign user_io[6:0] = 7'h7f;
   assign user_io[72:60] = 13'h1fff;
-  FrameTop dut(.pll_en(pins[12]), .pll_bp(pins[11]), .pll_n(pins[10:3]),
-    .pll_select(pins[2]), .pll_od(pins[1:0]), .*);
+  FrameTop dut(.pll_en(pins[3]), .pll_cfg(pins[2:0]), .*);
   defparam dut.u_manager.uart.BIT_CYCLES = TICKS;
 
   task automatic check_slot(input logic [12:0] cfg, input time period);
@@ -72,7 +70,7 @@ module FrameManagerTb;
     check_slot(0,20);
     mgmt_en = 1;
     repeat (250) @(negedge clock);
-    slot_sel = 31; pins = 13'h1800;
+    slot_sel = 31; pins = 4'h8;
     // Truncation, bad stop bit and bad CRC must not write the mailbox.
     send_byte(8'ha5,1); send_byte(8'h10,1);
     repeat (TICKS*34) @(negedge clock);
@@ -130,7 +128,7 @@ module FrameManagerTb;
     // A manual mask during a live run must override even stuck CPU outputs.
     force dut.claimed = 1;
     force dut.cpu_run = 1;
-    pins = 13'h1103; slot_sel = 0;
+    pins = 4'h9; slot_sel = 0;
     mgmt_en = 0;
     repeat (6) @(negedge clock);
     if (dut.payload_oe !== 0 || dut.pll_enable) $fatal(1,"unsafe mask");

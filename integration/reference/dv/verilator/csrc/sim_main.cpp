@@ -251,7 +251,7 @@ int main(int argc, char** argv) {
             << " bytes)\nMax cycles: " << max_cycles << '\n';
 
   auto top = std::make_unique<VFrameTop>(context.get());
-  top->pll_straps = SLOT_MHZ == 100 ? 0x1103 : 0;
+  top->pll_straps = SLOT_MHZ == 100 ? 0x9 : 0;
   top->gpio_in = gpio_in & gpio_mask;
   top->gpio_drive = gpio_drive;
   const auto clock_mhz = plusarg_u64("+clock-mhz=", 50, argc, argv);

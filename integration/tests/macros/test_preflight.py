@@ -20,8 +20,8 @@ class PreflightTest(unittest.TestCase):
         self.plan = self.root / 'assembly.json'
         self.netlist = {'slot': 4, 'cell': 'MacroTop', 'uid': 'c' * 32, 'netlist': 'design.v'}
         (self.root / 'design.v').write_text(
-            "module MacroTop(input wire clock, reset, input wire [93:0] io_in, "
-            "output wire [93:0] io_out, io_oe); assign io_out='0; assign io_oe='0; endmodule\n")
+            "module MacroTop(input wire clock, reset, input wire [108:0] io_in, "
+            "output wire [108:0] io_out, io_oe); assign io_out='0; assign io_oe='0; endmodule\n")
 
     def submission(self, slot, uid):
         user = self.root / f'user-{slot}'
@@ -65,5 +65,5 @@ class PreflightTest(unittest.TestCase):
 
     def test_incompatible_installed_tools_fail_before_loading_models(self):
         with patch.object(integrate, 'INTERFACE', 'mpc73-v1'):
-            with self.assertRaisesRegex(MacroError, 'mpc73-v1.*mpc94-v1.*make setup'):
+            with self.assertRaisesRegex(MacroError, 'mpc73-v1.*mpc109-v1.*make setup'):
                 integrate.libraries(self.root, self.plan)

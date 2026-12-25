@@ -288,16 +288,16 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             notes.append('Reference slot 0 is disabled.')
         notes.extend([
             'Keep 50 MHz running. Hold reset high for >=20 clocks. Use dedicated slot_sel[4:0],',
-            'pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]. Hold stable for the final two edges.',
+            'pll_en and pll_cfg[2:0]. Hold stable for the final two edges.',
             'mgmt_en=0 masks the manager. Hold the pin profile stable before masking and for 30 clocks.',
             'mgmt_en=1 allows a valid UART APPLY or STOP to override pins. RX/TX idle high, 115200 8N1.',
             'Use python3 management/host.py --help for the host protocol. All user pads are dedicated to slots.',
             f'{INTERFACE} IO bits 0..65 map to pads 7..72. Bits 66..72 map to pads 0..6.',
-            'Bits 73..93 map to the same pad numbers. Slot 0 leaves them high impedance.',
+            'Bits 73..108 map to the same pad numbers. Slot 0 leaves them high impedance.',
             'For slot 0, GPIO 0..53 use pads 19..72 and GPIO 54..60 use pads 0..6.',
-            'pll_en=0 selects 50 MHz direct. With pll_en=1, BP gives 25 MHz or use 25*N*(1+SELECT)/2^OD MHz.',
-            'Examples for direct, BP and 100 MHz are 0x0000, 0x1800 and 0x1103 respectively.',
-            'Multiply mode accepts only 100, 150, 200, 250, 300, 350 or 400 MHz with a legal VCO.',
+            'pll_en=0 selects 50 MHz direct and ignores pll_cfg. With pll_en=1, cfg=0 selects 25 MHz BP.',
+            'Codes 1..7 select 100, 150, 200, 250, 300, 350 and 400 MHz respectively.',
+            'UART profiles retain the full 13-bit EN/BP/N/SELECT/OD field in bits 19:7.',
             'Use the MHz value with management/host.py start. See rtl/FramePllDecode.sv for all tuples.',
             'PLL supplies AVDD, AVSS, DVDD, DVSS, DVDD_DRV and DVSS_DRV are open for system integration.',
             'Only rtl/FramePllSim.sv supplies the model in pll/verilog/PLL_TOP.behavioral.v.',
@@ -306,7 +306,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         notes.append('Abstract PLL only. No PLL GDS. Keep downloaded views out of public releases.')
         (staging / 'README.md').write_text(
             '# CX55 FrameTop logical handoff\n\n'
-            'FrameTop has 117 signal pads including mgmt_en, mgmt_rx and mgmt_tx. Read synthesis.f using -F semantics.\n'
+            'FrameTop has 123 signal pads including mgmt_en, mgmt_rx and mgmt_tx. Read synthesis.f using -F semantics.\n'
             'Link the real ICsprout55 CDG/9T libraries and macro timing models in the team backend.\n'
             'Do not synthesize models/*.sv or models/*.v. Hard macros use preserved blackboxes.\n'
             'Source constraints/preserve_macros.tcl after link, before compile.\n'

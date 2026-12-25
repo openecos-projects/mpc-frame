@@ -4,14 +4,13 @@ module MappedReferenceTb;
   timeunit 1ns; timeprecision 1ps;
   localparam integer TICKS = 434;
   logic clock = 0, reset = 1, mgmt_en = 0;
-  tri [93:0] user_io;
+  tri [108:0] user_io;
   assign user_io[7] = 1'b1;
   assign user_io[12] = 1'b0;
   logic [4:0] slot_sel = 31;
-  logic [12:0] pins = 0;
+  logic [3:0] pins = 0;
   `include "Host.svh"
-  FrameTop dut(.pll_en(pins[12]), .pll_bp(pins[11]), .pll_n(pins[10:3]),
-    .pll_select(pins[2]), .pll_od(pins[1:0]), .*);
+  FrameTop dut(.pll_en(pins[3]), .pll_cfg(pins[2:0]), .*);
   assign dut.u_pll.AVDD=1;
   assign dut.u_pll.DVDD=1;
   assign dut.u_pll.DVDD_DRV=1;
@@ -43,7 +42,7 @@ module MappedReferenceTb;
     $fflush();
   endtask
   task automatic pin_reset(input logic manager, input logic [4:0] slot,
-                           input logic [12:0] profile);
+                           input logic [3:0] profile);
     @(negedge clock);
     reset = 1;
     repeat (20) @(negedge clock);
@@ -55,10 +54,10 @@ module MappedReferenceTb;
   endtask
   initial begin
     // Enabling an idle manager preserves the hardwired BP choice.
-    pin_reset(1,0,13'h1800);
+    pin_reset(1,0,4'h8);
     boot(40);
-    // Exercise the dedicated N, SELECT and OD pads with a non-default VCO.
-    pin_reset(0,0,{2'b10,8'd20,1'b1,2'd2});
+    // Select the 250 MHz preset with the three CFG pins.
+    pin_reset(0,0,4'hc);
     boot(4);
     pin_reset(0,31,0);
     repeat (20) @(negedge clock);

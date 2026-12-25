@@ -42,7 +42,7 @@ def check_boundary_rejections(work, log, kit, make, output):
          'ended without $finish'),
         ('incomplete', design, bench.replace('    test_io_out[2] = 1;', '    $finish;'),
          'boundary test ended before test_passed'),
-        ('reset', design.replace("94'b0 : 94'b11", "(94'b1 << 93) : 94'b11"),
+        ('reset', design.replace("109'b0 : 109'b11", "(109'b1 << 108) : 109'b11"),
          bench.replace('io_oe !== 0', 'io_oe[1:0] !== 0'), 'macro IO enabled during reset'),
     ]:
         rtl.write_text(source)
@@ -75,14 +75,14 @@ def check_netlist_io(work, log, make, package, uid):
     options = [*make, f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={output}', 'REFERENCE_PLL=0']
     # Two instances and the reference reproduce a packed-bus warning on an
     # acyclic path from input 2 to output 1. Lint each distinct macro once.
-    good = """module MacroTop(input wire clock, reset, input wire [93:0] io_in,
-                output wire [93:0] io_out, io_oe);
+    good = """module MacroTop(input wire clock, reset, input wire [108:0] io_in,
+                output wire [108:0] io_out, io_oe);
   wire enable, next_bit, q0;
   INVX1_9TSVT en(.Y(enable), .A(reset));
   INVX1_9TSVT inv(.Y(next_bit), .A(q0));
   DFFRNQX1_9TSVT ff(.Q(q0), .D(next_bit), .CK(clock), .RN(enable));
-  assign io_out = {92'b0, io_in[2], q0};
-  assign io_oe = {92'b0, enable, enable};
+  assign io_out = {107'b0, io_in[2], q0};
+  assign io_oe = {107'b0, enable, enable};
 endmodule
 """
     netlist.write_text(good)
@@ -150,7 +150,7 @@ def main():
             options = [f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}', f'REFERENCE_PLL={int(ref_pll)}']
             run([*make, *options, 'lint', 'integrate'], root, log / f'{label}-integrate.log', 360)
             lock = read_json(out / 'assembly.lock.json')
-            assert lock['interface'] == 'mpc94-v1'
+            assert lock['interface'] == 'mpc109-v1'
             assert lock['pll'] == pll.COMMIT and all('clock' not in e for e in lock['slots'])
             assert len({e['artifact'] for e in lock['slots']}) == 1
             handoff = work / f'{label}-handoff'
@@ -163,8 +163,9 @@ def main():
             assert metadata['interface'] == lock['interface']
             assert metadata['management'] == lock['management']
             assert metadata['management']['pins'] == ['mgmt_en', 'mgmt_rx', 'mgmt_tx']
+            assert metadata['management']['config_pins'] == ['pll_en', 'pll_cfg[2:0]', 'slot_sel[4:0]']
             assert 'slot_reset_pins' not in metadata and 'reset_pins' not in metadata['pll']
-            assert metadata['io_pad_by_bit'] == [(bit + 7) % 73 if bit < 73 else bit for bit in range(94)]
+            assert metadata['io_pad_by_bit'] == [(bit + 7) % 73 if bit < 73 else bit for bit in range(109)]
             simulate_pads(handoff, log, label, slot7=7 in slots, slot31=31 in slots,
                           reference=reference, ref_pll=ref_pll)
 
@@ -177,7 +178,7 @@ def main():
         assert text.count('io_in[2]') == 1
         for bit, feedback in (
             (1, text.replace('io_in[2]', '~io_in[1]')),
-            (93, text.replace("92'b0", "~io_in[93], 91'b0").replace("94'b11", "{1'b1, 93'b11}")),
+            (108, text.replace("107'b0", "~io_in[108], 106'b0").replace("109'b11", "{1'b1, 108'b11}")),
         ):
             rtl.write_text(feedback)
             bad = export_rtl(kit, *prepare(kit))

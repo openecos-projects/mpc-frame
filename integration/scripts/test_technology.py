@@ -107,13 +107,13 @@ def main():
     uid = 'c' * 32
     cell = cell_name({'uid': uid, 'top': 'MacroTop'})
     (private / 'macro.v').write_text(f'''module {cell}(
-input wire clock, reset, input wire [93:0] io_in, output wire [93:0] io_out, io_oe);
+input wire clock, reset, input wire [108:0] io_in, output wire [108:0] io_out, io_oe);
 DFFRNQX1_9TSVT u_ff (.D(io_in[8]), .RN(~reset), .CK(clock), .Q(io_out[0]));
 INVX1_9TLVT u_inv (.A(io_in[9]), .Y(io_out[1]));
 INVX1_9THVT u_inv_h (.A(io_in[9]), .Y(io_out[2]));
-assign io_out[93] = io_out[0];
-assign io_out[92:3] = 0;
-assign io_oe = reset ? 94'b0 : {{1'b1, 93'h7}};
+assign io_out[108] = io_out[0];
+assign io_out[107:3] = 0;
+assign io_oe = reset ? 109'b0 : {{1'b1, 108'h7}};
 endmodule
 ''')
     user_export(work, private, uid, available, args.verilator)
@@ -127,10 +127,10 @@ endmodule
     check_validation(private, manifest, available, args.verilator, generated, package)
     sdc = (package / 'constraints/FrameTop.sdc').read_text()
     assert 'FRAME_CLOCK_PERIOD_NS 20.0' in sdc
-    assert 'set frame_inputs [get_ports {user_io[*] slot_sel[*] pll_en pll_bp pll_n[*] pll_select pll_od[*] mgmt_en mgmt_rx}]' in sdc
+    assert 'set frame_inputs [get_ports {user_io[*] slot_sel[*] pll_en pll_cfg[*] mgmt_en mgmt_rx}]' in sdc
     assert 'set frame_outputs [get_ports {user_io[*] mgmt_tx}]' in sdc
     for header in (generated / f'blackbox-{uid}.sv', package / 'macros' / uid / 'blackbox.sv'):
-        assert header.read_text().count('[93:0]') == 2
+        assert header.read_text().count('[108:0]') == 2
     notes = (package / 'README.md').read_text()
     assert 'slot 0 is disabled' in notes and 'PLIC' not in notes
     relocated = work / 'relocated'

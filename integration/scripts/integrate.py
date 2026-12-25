@@ -35,9 +35,9 @@ class LibrarySet(dict):
 
 
 def libraries(root: Path, config: Path) -> LibrarySet:
-    if INTERFACE != "mpc94-v1" or ARTIFACT_FORMAT != 3:
+    if INTERFACE != "mpc109-v1" or ARTIFACT_FORMAT != 3:
         raise MacroError(f"installed User Kit provides {INTERFACE} format {ARTIFACT_FORMAT}, "
-                         "expected mpc94-v1 format 3. Run make setup to install the pinned Kit.")
+                         "expected mpc109-v1 format 3. Run make setup to install the pinned Kit.")
     if not hasattr(svtools, "test_group") or not hasattr(macro_contract, "validate_tests"):
         raise MacroError("installed User Kit lacks boundary and view validation. Run make setup.")
     raw = read_json(config)
@@ -372,7 +372,8 @@ def check_output_ownership(output: Path) -> None:
     meta = read_json(lock)
     if (meta.get("format") != 1 or meta.get("interface") != INTERFACE
             or not isinstance(meta.get("slots"), list) or not isinstance(meta.get("libraries"), dict)):
-        raise MacroError(f"unrecognized assembly lock: {lock}")
+        raise MacroError(f"unrecognized assembly lock: {lock}. Choose a new ASSEMBLY_OUTPUT "
+                         "or move the existing output directory before regenerating it.")
     owned = {"assembly.lock.json", "FrameMacroInstances.svh", "FrameMgmtCpu.sv", "PLL_TOP.sv",
              "simulation.f", "synthesis.f", "pll/README.md", "pll/" + pll.MODEL}
     owned.update(f"library-{i}.sv" for i in range(len(meta["libraries"])))
