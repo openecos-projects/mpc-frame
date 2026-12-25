@@ -393,6 +393,58 @@ endmodule
         self.assertTrue(local_plan.exists())
 
 
+    def test_assembly_replacement_preserves_extra_files_and_inputs(self):
+        output = self.root / 'build/custom'
+        plan = self.root / 'assembly.json'
+        write_json(plan, {'reference': False, 'macros': []})
+        integrate.generate(self.root, plan, output, {})
+        original = (output / 'assembly.lock.json').read_bytes()
+        archive = output / 'inbox.tar'
+        shutil.copyfile(export_rtl(self.user, *prepare(self.user)), archive)
+        before = archive.read_bytes()
+        write_json(plan, {'reference': True, 'macros': [
+            {'slot': 31, 'rtl_export': 'build/custom/inbox.tar'}]})
+        for _ in range(2):
+            with self.assertRaisesRegex(MacroError, 'not owned.*inbox.tar'):
+                integrate.generate(self.root, plan, output, {})
+            self.assertEqual(archive.read_bytes(), before)
+            self.assertEqual((output / 'assembly.lock.json').read_bytes(), original)
+        archive.unlink()
+        write_json(plan, {'reference': True, 'macros': []})
+        for name in ('notes.json', 'other.sv', 'pll/verilog/keep.v'):
+            marker = output / name
+            marker.write_text('keep')
+            with self.assertRaisesRegex(MacroError, 'not owned'):
+                integrate.generate(self.root, plan, output, {})
+            self.assertEqual(marker.read_text(), 'keep')
+            marker.unlink()
+        # Simulate a file arriving during validation.
+        def late_file(*args):
+            archive.write_bytes(before)
+            return {}
+        with self.assertRaisesRegex(MacroError, 'not owned.*inbox.tar'):
+            integrate.generate(self.root, plan, output, {}, check_candidate=late_file)
+        self.assertEqual(archive.read_bytes(), before)
+        self.assertEqual((output / 'assembly.lock.json').read_bytes(), original)
+        archive.unlink()
+        integrate.generate(self.root, plan, output, {})
+        self.assertTrue(read_json(output / 'assembly.lock.json')['reference'])
+
+    def test_assembly_rejects_generated_files_reused_as_netlist_inputs(self):
+        output = self.root / 'build/custom'
+        plan = self.root / 'assembly.json'
+        write_json(plan, {'reference': False, 'macros': []})
+        integrate.generate(self.root, plan, output, {})
+        generated = 'build/custom/PLL_TOP.sv'
+        original = (self.root / generated).read_bytes()
+        (self.root / 'wrapper.sv').write_text(f'`include "{generated}"\n')
+        for source in (generated, 'wrapper.sv'):
+            write_json(plan, {'macros': [{'slot': 1, 'netlist': source,
+                                          'cell': 'MacroTop', 'uid': 'a' * 32}]})
+            with self.assertRaisesRegex(MacroError, 'active input'):
+                integrate.generate(self.root, plan, output, {})
+            self.assertEqual((self.root / generated).read_bytes(), original)
+
     def test_single_plan_defaults_netlist_only_and_failed_generation_preserves_output(self):
         gate_netlist(self.user, 'a' * 32, 23)
         available = self.available_libraries()

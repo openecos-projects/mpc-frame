@@ -28,7 +28,7 @@ Default delivery outputs live in dist. tapeout-export never overwrites an existi
 
 Macro caches live in build/macros and can be rebuilt from assembly.json and the original netlist/RTL inputs with make integrate. .gitignore excludes generated directories and external input directories.
 
-Custom `ASSEMBLY_OUTPUT` directories must be separate from build/macros and must not contain the input configuration. A new destination must be empty. An existing nonempty destination may only be updated if it contains an assembly.lock.json from assembly generation, protecting caches and input files from replacement.
+Keep `ASSEMBLY_OUTPUT` under build and separate from build/macros. Start with an empty directory. An existing assembly may contain only the outputs identified by its lock. Checks run before generation and again at publication. Extra files, directories and symlinks block replacement. Keep the manifest, original tar archives, netlists and headers outside the output tree. Do not reuse generated files as assembly inputs.
 
 
 Make entry points set PYTHONDONTWRITEBYTECODE=1 to avoid source-tree bytecode caches. Direct Python commands or compileall may still create caches, removable with clean.

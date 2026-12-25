@@ -28,7 +28,7 @@ make integrate
 
 宏缓存位于 build/macros，可由 assembly.json 和原网表／RTL 包通过 make integrate 重建。生成目录和外部输入目录由 .gitignore 排除。
 
-自定义 `ASSEMBLY_OUTPUT` 必须与 build/macros 分开，不能包含输入配置。目标目录首次使用时须为空；已有目录只有带 assembly.lock.json 的组装生成目录才允许更新，避免误覆盖缓存或输入文件。
+自定义 `ASSEMBLY_OUTPUT` 必须位于 build 下并与 build/macros 分开。首次使用空目录。已有组装目录只能存放锁文件对应的生成内容。更新前和发布时都会检查目录，遇到额外文件、子目录或软链接时停止。请将原始 tar、网表、头文件和清单放在输出目录之外，避免把生成文件作为下一次组装的输入。
 
 
 make 入口设置 PYTHONDONTWRITEBYTECODE=1，减少源码树中的 Python 缓存。手工执行 Python 或 compileall 仍可能产生缓存，可用 clean 清理。

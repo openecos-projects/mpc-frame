@@ -360,6 +360,66 @@ def reference_hz(config, reference_pll):
     return (100000000 if reference_pll else 50000000) if config["reference"] else None
 
 
+def check_output_ownership(output: Path) -> None:
+    """Only replace a known assembly. Reject foreign files even below pll/."""
+    if output.is_symlink():
+        raise MacroError("assembly output must not be a symlink")
+    if not output.exists() or (output.is_dir() and not any(output.iterdir())):
+        return
+    lock = output / "assembly.lock.json"
+    if lock.is_symlink() or not lock.is_file():
+        raise MacroError("assembly output contains files not owned by assembly generation")
+    meta = read_json(lock)
+    if (meta.get("format") != 1 or meta.get("interface") != INTERFACE
+            or not isinstance(meta.get("slots"), list) or not isinstance(meta.get("libraries"), dict)):
+        raise MacroError(f"unrecognized assembly lock: {lock}")
+    owned = {"assembly.lock.json", "FrameMacroInstances.svh", "FrameMgmtCpu.sv", "PLL_TOP.sv",
+             "simulation.f", "synthesis.f", "pll/README.md", "pll/" + pll.MODEL}
+    owned.update(f"library-{i}.sv" for i in range(len(meta["libraries"])))
+    for slot in meta["slots"]:
+        if (not isinstance(slot, dict) or slot.get("view") not in ("rtl", "netlist")
+                or not UID.fullmatch(str(slot.get("uid")))):
+            raise MacroError(f"invalid slot in assembly lock: {lock}")
+        prefix = "rtl" if slot["view"] == "rtl" else "blackbox"
+        owned.add(f"{prefix}-{slot['uid']}.sv")
+    for path in output.rglob("*"):
+        name = path.relative_to(output).as_posix()
+        if not path.is_symlink():
+            if path.is_dir() and name in {"pll", "pll/verilog"}:
+                continue
+            if path.is_file() and name in owned:
+                continue
+        raise MacroError(f"file not owned by assembly generation: {path}")
+
+
+def check_input_overlap(manifest: Path, output: Path) -> None:
+    """A generated file may itself have been reused as an active input."""
+    base = manifest.resolve().parent
+    if not output.is_relative_to(base):
+        return
+
+    def check(path):
+        if path.resolve().is_relative_to(output):
+            raise MacroError(f"assembly output contains an active input: {path}")
+
+    for entry in read_plan(manifest)["macros"]:
+        slot_view(entry)
+        if "rtl_export" in entry:
+            check(child(base, entry["rtl_export"]))
+        if "netlist" in entry:
+            group = entry["netlist"]
+            if isinstance(group, str):
+                group = {"sources": [group]}
+            group = source_group(base, group, "assembly netlist")
+            for source in group["sources"]:
+                check(child(base, source))
+            manager = svtools.parse_group(base, group).sourceManager
+            for buffer in manager.getAllBuffers():
+                path = Path(manager.getFullPath(buffer))
+                if path.is_absolute():
+                    check(path)
+
+
 def generate(root: Path, manifest: Path, output: Path, available: dict, *, resolved=None,
              reference_pll=False, check_candidate=None) -> tuple:
     if output.is_symlink():
@@ -373,9 +433,8 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         raise MacroError('assembly output must not overlap the macro artifact store')
     if manifest.resolve().is_relative_to(output):
         raise MacroError('assembly output must not contain its input configuration')
-    if output.exists() and (not output.is_dir()
-                            or (any(output.iterdir()) and not (output / 'assembly.lock.json').is_file())):
-        raise MacroError('assembly output contains files not owned by assembly generation')
+    check_output_ownership(output)
+    check_input_overlap(manifest, output)
     resolved = resolved if resolved is not None else assembly(root, manifest, available)
     config, entries, used = resolved
     firmware_hz = reference_hz(config, reference_pll)
@@ -464,20 +523,14 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
                           for view, path in entry["metadata"]["views"].items()}} for entry in entries],
         })
         # All validation succeeds before replacing previous generated inputs.
-        with output.with_name(output.name + ".lock").open("w") as lock:
+        with output.with_name(output.name + ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            def generated_files(directory):
-                files = {p.name for p in directory.iterdir() if p.suffix in {".sv", ".svh", ".f", ".json"}}
-                files.update(str(p.relative_to(directory)) for p in (directory / "pll").rglob("*")
-                             if p.is_file())
-                return files
-
-            expected_files = generated_files(staging)
-            actual_files = generated_files(output) if output.is_dir() else set()
-            if (expected_files == actual_files
-                    and all((output / name).is_file()
-                            and (output / name).read_bytes() == (staging / name).read_bytes()
-                            for name in expected_files)):
+            # Recheck under the publication lock after potentially long tests.
+            check_output_ownership(output)
+            expected = {p.relative_to(staging) for p in staging.rglob("*") if p.is_file()}
+            current = {p.relative_to(output) for p in output.rglob("*") if p.is_file()}
+            if (expected == current and all((output / name).read_bytes() == (staging / name).read_bytes()
+                                            for name in expected)):
                 print(f"Assembly unchanged: {output}")
                 return resolved
             previous = output.with_name(output.name + ".previous")
