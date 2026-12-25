@@ -59,6 +59,7 @@ endmodule
 ''')
     build = generated / 'obj'
     run([verilator, '--binary', *verilator_flags(), '--sched-zero-delay', '-Wno-PROCASSINIT',
+         str(ROOT / 'integration/tests/control/frame_io.vlt'),
          str(ROOT / 'integration/reference/dv/verilator/pll.vlt'), '--top-module', 'AssemblyTb',
          '--Mdir', str(build), '-F', str(generated / 'simulation.f'), str(tb)],
         work, generated / 'compile.log', 240)

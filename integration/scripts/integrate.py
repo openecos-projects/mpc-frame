@@ -19,7 +19,7 @@ from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIE
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
 from mpc_macro.svtools import check_test_dut, declarations, emit, interface, netlist_text, parse_text
-from mpc_macro.simulation import run, simulate
+from mpc_macro.simulation import io_lint_args, run, simulate
 from ics55 import model_text
 
 SHA = re.compile(r"[0-9a-f]{64}\Z")
@@ -537,8 +537,7 @@ def lint_candidate(root, candidate, entries, verilator, timeout):
     # netlists, before applying the packed-bus exceptions to FrameTop alone.
     cells = {e['uid']: e['cell'] for e in entries}
     for uid, cell in cells.items():
-        run([*common, '--top-module', 'MacroIoLint', f'-DFRAME_LINT_DUT={cell}',
-             *files, str(controls / 'MacroIoLint.sv')], root, logs / f'io-{uid}.log', timeout)
+        run([*common, *io_lint_args(cell), *files], root, logs / f'io-{uid}.log', timeout)
     run([*common, str(controls / 'frame_io.vlt'), '--top-module', 'FrameTop', *files],
         root, logs / 'lint.log', timeout)
 
