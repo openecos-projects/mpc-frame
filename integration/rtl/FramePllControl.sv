@@ -10,9 +10,9 @@ module FramePllControl (
   output wire  slot_reset,
   output logic failed
 );
-  // Supply two full 25 MHz periods before EN. Keep the divider running
-  // throughout acquisition, independent of the gated SoC clock.
-  logic [3:0] prime;
+  // Start REFCLK on board edge 1. Two periods complete on edge 5.
+  // Assert EN on edge 6 (REFCLK falling), clear of the reference rising edge.
+  logic [5:0] prime;
   logic [10:0] startup;
   always_ff @(posedge board_clock) begin
     if (!request) begin
@@ -21,11 +21,11 @@ module FramePllControl (
       startup <= '0;
     end else begin
       reference_clock <= ~reference_clock;
-      prime <= {prime[2:0], 1'b1};
+      prime <= {prime[4:0], 1'b1};
       if (pll_enable && !startup[10]) startup <= startup + 1'b1;
     end
   end
-  assign pll_enable = prime[3];
+  assign pll_enable = prime[5];
 
   // 1024 board cycles = 20.48 us, above 15 us typical. This is a guard
   // interval, not a guaranteed maximum acquisition time.

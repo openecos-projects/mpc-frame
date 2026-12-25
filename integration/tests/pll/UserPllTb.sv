@@ -37,6 +37,15 @@ module UserPllTb #(
   defparam dut.u_manager.uart.BIT_CYCLES = TICKS;
   always #10 clock = !clock;
 
+  // Check hardwired, BP and UART starts at the PLL terminals.
+  time first_ref = 0;
+  always @(negedge dut.pll_selected) first_ref = 0;
+  always @(posedge dut.refclk)
+    if (first_ref == 0) first_ref = $time;
+  always @(posedge dut.pll_enable)
+    if (first_ref == 0 || $time - first_ref < 80 || dut.refclk !== 0)
+      $fatal(1, "PLL enabled before two complete reference periods and a falling edge");
+
   int current = -1, edges = 0;
   realtime released, previous, period;
   for (genvar i = 0; i < 32; ++i) begin : g_monitor

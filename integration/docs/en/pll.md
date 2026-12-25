@@ -32,7 +32,7 @@ An empty slot or invalid hardwired multiplication setting keeps EN and REFCLK lo
 
 ## Startup and clock loss
 
-The [controller](../../rtl/FramePllControl.sv) starts in the board domain. BP and multiplier modes both supply two complete REFCLK periods before EN. BP uses a safe internal tuple `32,0,3` and selects the macro bypass pin. Direct mode skips PLL startup. Disable stops EN and REFCLK. The chip integrator owns the supply connections.
+The [controller](../../rtl/FramePllControl.sv) starts in the board domain. BP and multiplier modes both supply two full 25 MHz REFCLK periods, then assert EN on the next falling edge, 100 ns after the first REFCLK rising edge. BP uses a safe internal tuple `32,0,3` and selects the macro bypass pin. Direct mode skips PLL startup. Disable stops EN and REFCLK. The chip integrator owns the supply connections.
 
 The macro has no LOCK output and specifies 15 µs typical startup only. After EN, the controller waits 1024 board cycles (20.48 µs) and checks activity with a cross-domain request and acknowledgment. The gate opens in a low phase. The slot receives at least two rising edges under reset before reset and IO isolation release. After 32 board cycles without a response the fault latches. Isolation works even on a high stall. The gate closes when the clock returns low.
 

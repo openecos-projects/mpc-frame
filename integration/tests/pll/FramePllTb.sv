@@ -13,9 +13,16 @@ module FramePllTb;
   FrameClockGate icg(monitored, gate, slot_clock);
   integer edges = 0;
   time prev_edge, prev_ref, enabled;
-  always @(posedge en) enabled = $time;
+  time first_ref = 0;
+  always @(negedge request) first_ref = 0;
+  always @(posedge en) begin
+    enabled = $time;
+    if ($time - first_ref !== 100 || refclk !== 0)
+      $fatal(1,"expected EN 100 ns after first REFCLK rising edge, got %0d ns", $time - first_ref);
+  end
   always @(posedge refclk) begin
-    if (en && $time - prev_ref != 40) $fatal(1,"bad REFCLK");
+    if (first_ref == 0) first_ref = $time;
+    else if ($time - prev_ref != 40) $fatal(1,"bad REFCLK");
     prev_ref = $time;
   end
   always @(posedge slot_clock) begin
