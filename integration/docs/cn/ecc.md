@@ -8,7 +8,7 @@
 
 `make management-audit ECC_RUN=chip-drc` 在 DRC 通过后核对 123 个信号 pad、顶层端口方向、连线、槽位时钟门、PLL、工具和源码摘要。默认组装仅包含槽 0 的参考 SoC。
 
-综合完成后运行 `make mapped-reference-test ECC_RUN=chip-drc`。测试检查空槽隔离，并在四种配置下核对槽 0 的时钟周期和首条 Flash 读命令。管理核使能但尚未接管时，硬接线 BP 提供 25 MHz。独立引脚设置 `20,1,2` 时输出 250 MHz。UART 接管后输出 100 MHz，硬件屏蔽后恢复为 50 MHz。综合网表仿真只检查功能，实际频率还需时序验证。
+综合完成后运行 `make mapped-reference-test ECC_RUN=chip-drc`。测试检查空槽隔离，并在四种配置下核对槽 0 的时钟周期和首条 Flash 读命令。管理核使能但尚未接管时，`pll_en=1`、`pll_cfg=000` 选择 25 MHz BP。保持 `pll_en=1` 并将 `pll_cfg` 设为 `100`，即可选择 250 MHz 预置（`N,SELECT,OD` 为 `40,0,2`）。UART 也可用 `20,1,2` 配置 250 MHz。UART 接管后输出 100 MHz，硬件屏蔽后恢复为 50 MHz。综合网表仿真只检查功能，实际频率还需时序验证。
 
 ## 环境
 

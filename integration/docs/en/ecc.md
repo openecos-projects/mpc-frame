@@ -8,7 +8,7 @@ The default [assembly](../../assembly.json) uses the slot 0 reference SoC with i
 
 After DRC, `make management-audit ECC_RUN=chip-drc` verifies 123 signal pads, port directions, wiring, slot clock gates, PLL and tool and source digests. The default assembly has only the reference SoC in slot 0.
 
-After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test checks isolation of empty slots and verifies the clock period and first flash read in four slot 0 configurations. The BP pin selects 25 MHz while the manager is enabled and idle. Setting the dedicated pins to `20,1,2` selects 250 MHz. UART takeover selects 100 MHz and the hardware mask restores 50 MHz. These are functional simulations. Operating frequencies require separate timing verification.
+After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test checks isolation of empty slots and verifies the clock period and first flash read in four slot 0 configurations. While the manager is enabled and idle, `pll_en=1` and `pll_cfg=000` select 25 MHz bypass. With `pll_en=1`, setting `pll_cfg=100` selects the 250 MHz preset (`N,SELECT,OD` of `40,0,2`). UART also accepts `20,1,2` for 250 MHz. UART takeover selects 100 MHz and the hardware mask restores 50 MHz. These are functional simulations. Operating frequencies require separate timing verification.
 
 ## Environment
 
