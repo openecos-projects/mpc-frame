@@ -31,23 +31,23 @@ def frame_test(work: Path, generated: Path, verilator: str, *, full: bool) -> No
     tb.write_text('''module AssemblyTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock;
-  logic reset=1, drive_straps=0;
+  logic reset=1;
   tri [72:0] pins;
   logic [6:0] selected=0;
-  assign pins[6:0] = drive_straps ? selected : 7'bz;
   assign pins[22:15] = 8'h3c;
-  assign pins[72:60] = drive_straps ? 13'd0 : 13'bz;
-  FrameTop dut(.clock(clock), .reset(reset), .user_io(pins));
+  wire [12:0] straps = 0;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(pins),
+    .slot_sel(selected), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   initial clock=0;
   always #10 clock=~clock;
   task automatic select_slot(input logic [6:0] value);
     @(negedge clock); reset=1; selected=value;
     @(negedge clock);
-    if (dut.payload_oe !== 0) $fatal(1, "slot and PLL turnaround");
-    drive_straps=1;
+    if (dut.payload_oe !== 0) $fatal(1, "pad isolation");
     repeat(19) @(negedge clock);
     if (dut.payload_oe !== 0) $fatal(1, "reset isolation");
-    drive_straps=0;
     reset=0;
     repeat(6) @(negedge clock);
   endtask

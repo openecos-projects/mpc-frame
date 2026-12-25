@@ -12,18 +12,21 @@ module UserPllTb #(
   localparam logic [12:0] BYPASS = 13'h1800; // N=0 ignored
   localparam logic [12:0] FAST = {2'b10, 8'd32, 1'b0, 2'd3};
   logic clock = 0, reset = 1;
-  logic [6:0] id = 42, slot_pattern = 0;
+  logic [6:0] id = 1, slot_pattern = 0;
   logic [12:0] straps = DIRECT, pattern = 0;
-  logic drive_straps = 0, drive_user = 0, drive_ref = 0, drive_inputs = 0;
+  logic drive_user = 0, drive_ref = 0, drive_inputs = 0;
   tri [72:0] user_io;
-  assign user_io[6:0] = drive_straps ? id : drive_inputs ? slot_pattern : 7'bz;
-  // The output fixture forwards seven independent inputs onto the slot pads.
+  assign user_io[6:0] = drive_inputs ? slot_pattern : 7'bz;
+  // The output fixture forwards seven independent inputs onto pads 0..6.
   assign user_io[17:11] = drive_user && DRIVE_HIGH_PINS ? slot_pattern : 7'bz;
   assign user_io[9] = drive_user ? 1'b1 : 1'bz;
   assign user_io[7] = drive_ref ? 1'b1 : 1'bz;
   assign user_io[12] = drive_ref ? 1'b0 : 1'bz;
-  assign user_io[72:60] = drive_straps ? straps : drive_inputs ? pattern : 13'bz;
-  FrameTop dut(.*);
+  assign user_io[72:60] = drive_inputs ? pattern : 13'bz;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
+    .slot_sel(id), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   always #10 clock = !clock;
 
   int current = -1, edges = 0;
@@ -51,8 +54,7 @@ module UserPllTb #(
     #2 id = ~slot[6:0];
     // Config is allowed to change while reset is high.
     @(negedge clock);
-    if (dut.payload_oe !== 0 || user_io[72:60] !== 13'bz || user_io[6:0] !== 7'bz) $fatal(1, "strap bus not released");
-    drive_straps = 1;
+    if (dut.payload_oe !== 0 || user_io[72:60] !== 13'bz || user_io[6:0] !== 7'bz) $fatal(1, "payload bus not released");
     repeat (17) @(negedge clock);
     id = slot[6:0];
     straps = value;
@@ -63,10 +65,9 @@ module UserPllTb #(
     current = slot;
     period = ns;
     edges = 0;
-    drive_user = slot == 42 || slot == 127 || slot == 7;
+    drive_user = slot == 1 || slot == 127 || slot == 7;
     drive_ref = slot == 0;
     released = $realtime;
-    drive_straps = 0;
     reset = 0;
   endtask
 
@@ -89,7 +90,7 @@ module UserPllTb #(
     if (value[12:11] == 2'b10 &&
         {dut.u_pll.N, dut.u_pll.SELECT, dut.u_pll.OD} !== value[10:0])
       $fatal(1, "wrong integer pins");
-    id = slot == 7 ? 42 : 7;
+    id = slot == 7 ? 1 : 7;
     drive_inputs = !DRIVE_HIGH_PINS;
     for (int n = 1; n <= 96; ++n) begin
       slot_pattern = 7'b1 << (n % 7);
@@ -101,7 +102,7 @@ module UserPllTb #(
       if (dut.design_id !== slot[6:0] || dut.payload_in[72:66] !== slot_pattern ||
           user_io[6:0] !== slot_pattern || dut.payload_oe[72:66] !== {7{DRIVE_HIGH_PINS}})
         $fatal(1, "runtime selection or pad mapping changed, slot %0d", slot);
-      if (dut.straps !== value || dut.payload_in[65:53] !== pattern ||
+      if (dut.pll_config !== value || dut.payload_in[65:53] !== pattern ||
           user_io[72:60] !== pattern || dut.payload_oe[65:53] !== {13{DRIVE_HIGH_PINS}})
         $fatal(1, "strap freeze or user IO ownership");
       if (!value[12] && (dut.refclk !== 0 || dut.pll_enable !== 0)) $fatal(1, "PLL not off");
@@ -119,7 +120,6 @@ module UserPllTb #(
     drive_inputs = 0;
     drive_user = 0;
     @(negedge clock);
-    drive_straps = 1;
     legal = 0;
     for (int word = 0; word < 8192; ++word) begin
       id = word[6:0];
@@ -129,7 +129,7 @@ module UserPllTb #(
       vco = 25 * n * (word[2] ? 2 : 1);
       expected = word[12:11] == 2'b10 && n >= 17 && vco >= 500 && vco <= 1200;
       if (expected) legal++;
-      if (dut.design_id !== id || dut.straps !== straps || dut.direct !== !word[12] ||
+      if (dut.design_id !== id || dut.pll_config !== straps || dut.direct !== !word[12] ||
           dut.bypass !== (&word[12:11]) || dut.multiply !== expected ||
           dut.payload_oe !== 0 || dut.pll_enable !== 0 || dut.design_clock !== 0 ||
           dut.design_reset !== '1) $fatal(1, "strap decode %h", straps);
@@ -139,22 +139,22 @@ module UserPllTb #(
   endtask
 
   initial begin
-    select_slot(42, FAST, 10);
+    select_slot(1, FAST, 10);
     repeat (600) @(negedge clock);
     if (edges || dut.selection_valid !== 0 || dut.payload_oe !== 0 || dut.pll_enable !== 1)
       $fatal(1, "startup isolation");
-    isolated(1, FAST);
-    isolated(42, {2'b10, 8'd19, 1'b0, 2'd3});
-    isolated(42, {2'b10, 8'd49, 1'b0, 2'd3});
-    isolated(42, {2'b10, 8'd16, 1'b1, 2'd2});
-    isolated(42, {2'b10, 8'd25, 1'b1, 2'd2});
-    isolated(42, 13'bz);
-    isolated(42, {FAST[12:2], 2'bxx});
+    isolated(2, FAST);
+    isolated(1, {2'b10, 8'd19, 1'b0, 2'd3});
+    isolated(1, {2'b10, 8'd49, 1'b0, 2'd3});
+    isolated(1, {2'b10, 8'd16, 1'b1, 2'd2});
+    isolated(1, {2'b10, 8'd25, 1'b1, 2'd2});
+    isolated(1, 13'bz);
+    isolated(1, {FAST[12:2], 2'bxx});
     if (HAS_SLOT7) user_test(7, DIRECT, 20);
-    user_test(42, DIRECT, 20);
-    user_test(42, BYPASS, 40);
-    user_test(42, FAST, 10);
-    @(negedge dut.design_clock[42]);
+    user_test(1, DIRECT, 20);
+    user_test(1, BYPASS, 40);
+    user_test(1, FAST, 10);
+    @(negedge dut.design_clock[1]);
     drive_inputs = 0;
     force dut.pll_source = 1'b0;
     repeat (40) @(negedge clock);
@@ -163,11 +163,11 @@ module UserPllTb #(
     release dut.pll_source;
     repeat (60) @(negedge clock);
     if (dut.selection_valid !== 0 || dut.design_clock !== 0) $fatal(1, "fault not sticky");
-    user_test(42, {2'b10, 8'd20, 1'b0, 2'd3}, 16);
-    user_test(42, {2'b10, 8'd17, 1'b1, 2'd2}, 40.0/8.5);
-    user_test(42, {2'b10, 8'd48, 1'b0, 2'd1}, 10.0/6);
-    user_test(42, {2'b10, 8'd24, 1'b1, 2'd0}, 10.0/12);
-    user_test(42, {2'b10, 8'd32, 1'b0, 2'd0}, 1.25);
+    user_test(1, {2'b10, 8'd20, 1'b0, 2'd3}, 16);
+    user_test(1, {2'b10, 8'd17, 1'b1, 2'd2}, 40.0/8.5);
+    user_test(1, {2'b10, 8'd48, 1'b0, 2'd1}, 10.0/6);
+    user_test(1, {2'b10, 8'd24, 1'b1, 2'd0}, 10.0/12);
+    user_test(1, {2'b10, 8'd32, 1'b0, 2'd0}, 1.25);
     repeat (100) @(negedge clock);
     if (!dut.selection_valid) $fatal(1, "800 MHz activity aliased");
     if (HAS_SLOT127) user_test(127, FAST, 10);
@@ -175,17 +175,17 @@ module UserPllTb #(
       select_slot(0, REF_PLL ? FAST : DIRECT, REF_PLL ? 10 : 20);
       wait (dut.selection_valid === 1);
       repeat (40) @(negedge dut.design_clock[0]);
-      if (dut.pll_enable !== REF_PLL || dut.design_reset[42] !== 1)
+      if (dut.pll_enable !== REF_PLL || dut.design_reset[1] !== 1)
         $fatal(1, "reference sharing");
       $display("REFERENCE PASS period %0d ns", REF_PLL ? 10 : 20);
     end
-    user_test(42, DIRECT, 20);
+    user_test(1, DIRECT, 20);
     if (HAS_SLOT7) user_test(7, FAST, 10);
     if (!HAS_SLOT7 && !HAS_REFERENCE) begin
       for (int sel = 0; sel < 2; ++sel)
         for (int n = sel ? 17 : 20; n <= (sel ? 24 : 48); ++n)
           for (int od = 0; od < 4; ++od)
-            user_test(42, {2'b10, n[7:0], sel[0], od[1:0]},
+            user_test(1, {2'b10, n[7:0], sel[0], od[1:0]},
                       40.0 * (1 << od) / (n * (sel + 1)));
       $display("MULTIPLIER SWEEP PASS 148 periods");
       check_decode();

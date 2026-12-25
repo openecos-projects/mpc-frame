@@ -2,9 +2,9 @@
 
 [中文说明](../cn/reference-design.md)
 
-`REFERENCE_PLL=1` prepares 100 MHz firmware and simulation stimulus for slot 0. The default is 50 MHz. Match the [shared PLL straps](pll.md) to the firmware when selecting slot 0 on hardware.
+`REFERENCE_PLL=1` prepares 100 MHz firmware and simulation stimulus for slot 0. The default is 50 MHz. Match the [shared PLL settings](pll.md) to the firmware when selecting slot 0 on hardware.
 
-The table lists runtime functions including 61 GPIOs. During reset, drive `user_io[6:0]` to select slot 0 and `user_io[72:60]` for the clock. Release both groups at deassertion. GPIO1[31:29] stay internal with inputs tied low. Repeat the [handoff](io-map.md) on every reset.
+The table covers 61 GPIOs and serial peripherals. Select slot 0 with `slot_sel=0` or the [management UART](control-plane.md). Management and reference UARTs use separate pins. GPIO1[31:29] stay internal with inputs tied low.
 
 `integration/reference/` contains the SoC reference design shipped with `mpc-frame`.
 
@@ -35,8 +35,7 @@ The table lists runtime functions including 61 GPIOs. During reset, drive `user_
   | `user_io[50:19]` | GPIO0[31:0] |
   | `user_io[72:51]` | GPIO1[21:0] |
 
-The generic frame interface remains `clock`, `reset`, and `user_io`; this table
-is the fixed design 0 mapping.
+These assignments are specific to slot 0. See [board pins](io-map.md) for the independent configuration ports.
 
 ## Reference entry points
 

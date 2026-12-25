@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 import pll
+import management
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
@@ -292,7 +293,7 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
 
 
 FRAME_NAMES = {"FrameTop", "FramePllControl", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
-               "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"}
+               "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"} | set(management.RTL) | management.cpu()[0]
 
 
 def assembly_text(entry: dict) -> str:
@@ -389,6 +390,9 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
             bundle = pll.verify(pll.source())
         except ValueError as error:
             raise MacroError(str(error)) from error
+        (staging / 'FrameMgmtCpu.sv').write_text(management.cpu()[1])
+        common.append('FrameMgmtCpu.sv')
+        common.extend(relative(root / f'integration/rtl/{name}.sv') for name in management.RTL)
         common.append(relative(root / "integration/rtl/FramePllControl.sv"))
         sim, synth = list(common), list(common)
         sim.append(relative(bundle / "verilog/PLL_TOP.behavioral.v"))
@@ -424,7 +428,7 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         # Staging and output are siblings, so -F paths work both before and after publication.
         validation = check_candidate(staging, resolved) if check_candidate else {"lint": "not_run", "artifacts": {}}
         write_json(staging / "assembly.lock.json", {
-            "validation": validation,
+            "validation": validation, "management": management.CONTRACT,
             "format": 1, "interface": INTERFACE, "reference": config["reference"], "reference_hz": firmware_hz, "pll": pll.COMMIT,
             "libraries": {name: sha for name, (sha, _) in used.items()},
             "slots": [{k: v for k, v in entry.items() if k not in {"directory", "metadata"}} | {

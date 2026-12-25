@@ -312,7 +312,6 @@ int main(int argc, char** argv) {
        !uart_fail_matched && !uart_tx.failed && !bad_period && !bad_pads;
        ++cycle) {
     top->reset = cycle < 20;
-    top->drive_straps = top->reset && cycle != 0;
     top->uart_rx = uart_rx.level(cycle);
     for (int high : {0, 1}) {
       top->clock = high;

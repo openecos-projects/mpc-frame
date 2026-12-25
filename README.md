@@ -16,7 +16,9 @@ make tapeout-export
 
 准备好 [ECC 和 ICsprout55 环境](integration/docs/cn/ecc.md)后，运行 `make ecc-drc ECC_RUN=chip-drc` 可从综合做到填充后 DEF 的内置 DRC。查看 `build/ecc/chip-drc/drc-summary.json` 获取检查结果及版图路径。
 
-SoC 固定集成一颗[共享 PLL](integration/docs/cn/pll.md)，`make setup` 自动准备并校验原始模型。用户只接 `clock`。复位时驱动 `user_io[6:0]` 选槽、`user_io[72:60]` 选择板钟直通 50 MHz、BP 25 MHz 或整数倍频，释放时交还两组引脚，用户有 [73 位双向 IO](integration/docs/cn/io-map.md)。`REFERENCE_PLL=1` 让参考固件和仿真采用 100 MHz。实板由引脚决定。
+SoC 固定集成一颗[共享 PLL](integration/docs/cn/pll.md)，`make setup` 校验模型。用户只接 `clock`。板端使用 [20 根独立配置引脚](integration/docs/cn/io-map.md)选择槽位、50 MHz 直通、BP 25 MHz 或整数倍频。`mgmt_en=1` 允许[独立 UART 管理核](integration/docs/cn/control-plane.md)优先接管，拉低即可通过硬件回退。73 位用户 IO 始终专用，合计 98 根信号引脚。`REFERENCE_PLL=1` 让参考固件与仿真使用 100 MHz。
+
+默认组装仅启用槽 0 的参考 SoC，`macros` 为空。管理核属于全局控制逻辑，不占任何槽位。硬接线启动参考设计时，`slot_sel=0`，`mgmt_en=0`，`pll_en=0`。
 
 ```text
 integration/
@@ -24,6 +26,7 @@ integration/
   libraries.json         工艺功能模型及默认依赖
   backend/               ECC 工程、时序和 IO 环配置
   rtl/                   FrameTop、时钟复位和 IO 控制
+  management/            管理核固件和 UART 主机脚本
   scripts/               集成、流片导出与回归工具
   tests/                 框架和宏包兼容性测试
   reference/             reference SoC 与软件回归

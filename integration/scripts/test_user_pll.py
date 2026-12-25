@@ -90,7 +90,7 @@ def main():
             ('shared', True, True, True, False),
         ]
         for label, reference, ref_pll, slot7, slot127 in recipes:
-            slots = [{'slot': 42, 'rtl_export': pulse}]
+            slots = [{'slot': 1, 'rtl_export': pulse}]
             if slot7:
                 slots.append({'slot': 7, 'rtl_export': other})
             if slot127:
@@ -100,7 +100,8 @@ def main():
             handoff = export(root, plan, directory / label, available, reference_pll=ref_pll,
                              verilator=args.verilator)
             lock = read_json(handoff / 'tapeout.lock.json')
-            assert lock['pll']['reset_pins']['pll_en'] == 72
+            assert 'pll_en' in lock['management']['config_pins']
+            assert 'slot_sel[6:0]' in lock['management']['config_pins']
             assert lock['reference_hz'] == ((100000000 if ref_pll else 50000000) if reference else None)
             assert all('clock' not in e for e in lock['slots'])
             if reference:

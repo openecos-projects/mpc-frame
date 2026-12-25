@@ -2,11 +2,11 @@
 
 [English](../en/tapeout.md)
 
-交付包固定包含一颗[共享 PLL](pll.md) 的原始行为模型、显式黑盒、LEF、Liberty、时钟约束和来源记录。`tapeout.lock.json` 用 `pll.reset_pins` 记录配置引脚，用 `pll.timing` 记录约束目标，用 `reference_hz` 记录参考固件频率。实际时钟由板端在复位期间选择。
+交付包包含[共享 PLL](pll.md) 的原始行为模型、显式黑盒、LEF、Liberty、约束和来源记录。`tapeout.lock.json` 的 `pll.timing` 记录约束目标，`reference_hz` 记录参考固件频率。
 
-`tapeout.lock.json` 的 `interface` 为 `mpc73-v1`。`slot_reset_pins` 记录复位选槽范围，`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。全部 73 根用户引脚均为双向。
+`tapeout.lock.json` 的 `interface` 为 `mpc73-v1`。`management` 记录 CPU 来源摘要、专用配置引脚、UART 波特率和命令宽度。`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。`management/` 随附固件源码、[上位机工具](control-plane.md)和许可文件。
 
-FrameTop 对外保留 `clock`、`reset` 和 `user_io[72:0]`。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
+FrameTop 共有 98 根信号引脚。日常组装使用逻辑引脚和轻量 slot 0 占位，正式交付通过 `FRAME_CX55` 连接工艺单元，并在启用 reference 时加入真实 SoC。两步使用相同的 `ASSEMBLY=...`。默认交付目录为 `dist/tapeout/`，已有目录不会被覆盖。
 
 `make tapeout-export` 对本次输入重新运行组装 lint 和随包边界测试。验证失败时不发布交付目录。`tapeout.lock.json` 中的 `validation` 记录 Verilator 版本及组装 lint 结果。用每个槽位的 `artifact` 摘要查询 `validation.artifacts` 中的状态、测试名和已测视图。摘要包含测试、设计视图及依赖库指纹。`passed` 表示随包测试通过，`structural_only` 表示未提供功能测试。交付包 README 列出仅完成结构检查的槽位。参考固件、工艺 pad 和物理实现使用独立的[验证流程](verification.md)。
 
@@ -25,7 +25,8 @@ verilator --lint-only --timing --timescale 1ns/1ps --top-module FrameTop -F dist
 | 信号 | 单元和设置 |
 | --- | --- |
 | clock | POSCXFR，E=1，XIN 接引脚，XC 驱动内部时钟，XOUT 悬空 |
-| reset | PDISDU，IE=1，ST、PU、PD 均为 0 |
+| reset, slot_sel[6:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU，IE=1，ST、PU、PD 均为 0 |
+| mgmt_tx | PDBSDU，OE 恒为 1，空闲高 |
 | user_io[72:0] | PDBSDU，OE 由选中设计驱动，IE=1 支持读回，ST、PU、PD 均为 0，S2..S0=011 |
 | 已占用槽位时钟 | CKGTX1_9TSVT，CK、E、Q 分别为源时钟、使能、门控时钟，TE=0 |
 

@@ -77,6 +77,20 @@ def check_validation(private, manifest, available, verilator, generated, package
     assert 'STRUCTURAL CHECK ONLY' in (output / 'README.md').read_text()
 
 
+def check_management(handoff, log, compiler, vvp):
+    """Run the exported UART host through real CDG pads on the reference-only assembly."""
+    tests = ROOT / 'integration/tests/management'
+    lock = read_json(handoff / 'tapeout.lock.json')
+    assert lock['reference'] and not lock['slots']
+    binary = log / 'host.vvp'
+    run([*compiler, '-g2012', '-gno-assertions', '-s', 'HostTb',
+         '-I', str(tests), '-o', str(binary), '-f', 'simulation.f', str(tests / 'HostTb.sv')],
+        handoff, log / 'host-compile.log', 180)
+    run([sys.executable, str(tests / 'test_host.py'), str(handoff / 'management'),
+         vvp, str(binary)],
+        handoff, log / 'host.log', 240)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verilator', default='verilator')
@@ -113,7 +127,8 @@ endmodule
     check_validation(private, manifest, available, args.verilator, generated, package)
     sdc = (package / 'constraints/FrameTop.sdc').read_text()
     assert 'FRAME_CLOCK_PERIOD_NS 20.0' in sdc
-    assert 'set frame_inputs [get_ports {user_io[*]}]' in sdc and 'set frame_outputs $frame_inputs' in sdc
+    assert 'set frame_inputs [get_ports {user_io[*] slot_sel[*] pll_en pll_bp pll_n[*] pll_select pll_od[*] mgmt_en mgmt_rx}]' in sdc
+    assert 'set frame_outputs [get_ports {user_io[*] mgmt_tx}]' in sdc
     for header in (generated / f'blackbox-{uid}.sv', package / 'macros' / uid / 'blackbox.sv'):
         assert header.read_text().count('[72:0]') == 2
     notes = (package / 'README.md').read_text()
@@ -162,6 +177,7 @@ endmodule
          '-o', str(work / 'reference.vvp'), '-f', 'simulation.f', str(reference_tb)],
         reference_relocated, work / 'reference-compile.log', 180)
     run([vvp, str(work / 'reference.vvp')], reference_relocated, work / 'reference-run.log', 60)
+    check_management(reference_relocated, work, compiler, vvp)
     # Structural checks use exact cell port declarations, never substitute logic.
     run([args.verilator, '--lint-only', '--timing', '--timescale', '1ns/1ps',
          '--top-module', 'FrameTop', '-F', 'elaboration.f'],

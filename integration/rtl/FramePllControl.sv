@@ -7,7 +7,8 @@ module FramePllControl (
   output logic reference_clock,
   output wire  pll_enable,
   output wire  gate_enable,
-  output wire  slot_reset
+  output wire  slot_reset,
+  output logic failed
 );
   // Supply two full 25 MHz periods before EN. Keep the divider running
   // throughout acquisition, independent of the gated SoC clock.
@@ -42,7 +43,7 @@ module FramePllControl (
     if (!qualified) echo_sync <= '0;
     else if (start_sync[1]) echo_sync <= {echo_sync[0], challenge};
 
-  logic active, failed;
+  logic active;
   logic [4:0] quiet;
   always_ff @(posedge board_clock) begin
     feedback <= {feedback[0], echo_sync[1]};

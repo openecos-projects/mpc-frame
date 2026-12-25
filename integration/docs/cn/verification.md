@@ -15,9 +15,10 @@
 | 两个测试宏的同名内部模块、稀疏槽位、重复实例覆盖全部 127 个用户槽位 | macro-e2e-test |
 | interface 端口隔离、输入失败回滚与目录保护 | manifest-test、macro-e2e-test |
 | 时钟／复位／IO、reference boot/UART/GPIO/PSRAM | regression |
-| 参考固件与未选中 Kit 模板共存时的板端驱动、UART 接收及 GPIO 读写 | reference-kit-test |
-| [73 位 IO](io-map.md)、选槽与 PLL 引脚交接、配置冻结、同脚反馈与争用 | kit-test、user-pll-test、io-contention-test |
-| [共享 PLL、复位配置、用户 IO 交接、多频点、失钟隔离](pll.md) | user-pll-test、pll-test、kit-test、regression |
+| 槽 0 单独运行、UART 接管与硬接线恢复、综合网表首条 XIP 命令 | reference-test、technology-test、mapped-reference-test |
+| [73 位 IO](io-map.md)、独立选槽与 PLL 引脚、配置冻结、同脚反馈与争用 | kit-test、user-pll-test、io-contention-test |
+| [共享 PLL、硬接线配置、用户 IO 隔离、多频点、失钟隔离](pll.md) | user-pll-test、pll-test、kit-test、regression |
+| [UART 管理核、优先级、超时、硬件屏蔽与主机协议](control-plane.md) | management-rom-check、management-test、technology-test |
 | ICsprout55 四态 pad、时钟门、复用器、PSRAM 译码与首条 XIP 命令 | technology-test |
 | [FrameTop 综合、物理实现与质量检查](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-audit, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [独立复用器五角评估](mux-ppa.md) | mux-ppa |

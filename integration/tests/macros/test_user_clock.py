@@ -27,9 +27,9 @@ class UserClockTest(unittest.TestCase):
         user = self.root / 'user'
         fixture(user, 'c' * 32, 23)
         path = export_rtl(user, *prepare(user)).relative_to(self.root).as_posix()
-        one = {'slot': 42, 'rtl_export': path}
+        one = {'slot': 1, 'rtl_export': path}
         config, entries = self.resolve(dict(one, slot=127), one)
-        self.assertEqual([entry['slot'] for entry in entries], [42, 127])
+        self.assertEqual([entry['slot'] for entry in entries], [1, 127])
         self.assertEqual(entries[0]['artifact'], entries[1]['artifact'])
         self.assertNotIn('clock', entries[0])
         self.assertEqual(integrate.reference_hz(config, True), 100000000)

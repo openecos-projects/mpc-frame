@@ -10,14 +10,13 @@ if {![info exists FRAME_OUTPUT_LOAD_PF]} { set FRAME_OUTPUT_LOAD_PF 0.2 }
 # The clock propagates through POSCXFR and CKGTX1_9TSVT cells.
 # No references to synthesis-generated gate names or artificial gated periods.
 create_clock -name frame_clock -period $FRAME_CLOCK_PERIOD_NS [get_ports clock]
-set frame_inputs [get_ports {user_io[*]}]
-# All 73 user pads can drive after reset, including the slot selector.
-set frame_outputs $frame_inputs
+set frame_inputs [get_ports {user_io[*] slot_sel[*] pll_en pll_bp pll_n[*] pll_select pll_od[*] mgmt_en mgmt_rx}]
+set frame_outputs [get_ports {user_io[*] mgmt_tx}]
 set_input_delay -max $FRAME_INPUT_MAX_NS -clock frame_clock $frame_inputs
 set_input_delay -min $FRAME_IO_MIN_NS -clock frame_clock $frame_inputs
 set_output_delay -max $FRAME_OUTPUT_MAX_NS -clock frame_clock $frame_outputs
 set_output_delay -min $FRAME_IO_MIN_NS -clock frame_clock $frame_outputs
-set_input_transition $FRAME_INPUT_TRANSITION_NS [get_ports {clock reset user_io[*]}]
+set_input_transition $FRAME_INPUT_TRANSITION_NS [get_ports {clock reset user_io[*] slot_sel[*] pll_en pll_bp pll_n[*] pll_select pll_od[*] mgmt_en mgmt_rx}]
 set_load $FRAME_OUTPUT_LOAD_PF $frame_outputs
 # Reset and selector exceptions are intentionally not inferred. Review them
 # with the CDC/reset protocol; do not cut payload input-to-output timing paths.

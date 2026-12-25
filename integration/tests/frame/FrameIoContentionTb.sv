@@ -19,9 +19,11 @@ module FrameIoContentionTb;
       : 1'bz;
   end
 
-  FrameTop dut (
-    .clock(clock), .reset(reset), .user_io(user_io)
-  );
+  wire [12:0] straps = 0;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
+    .slot_sel(7'd2), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
 
   always_comb begin
     payload_contention = |(
@@ -30,9 +32,6 @@ module FrameIoContentionTb;
   end
 
   initial begin
-    test_io_oe[72:60] = '1;
-    test_io_oe[DESIGN_ID_WIDTH-1:0] = '1;
-    test_io_out[DESIGN_ID_WIDTH-1:0] = 7'd2;
     repeat (20) @(posedge clock);
     @(negedge clock);
     test_io_oe = '0;
@@ -62,10 +61,10 @@ module FrameIoContentionTb;
     test_io_out[6] = dut.payload_out[72];
     #1ns;
     if (!payload_contention || dut.design_id !== 7'd2)
-      $fatal(1, "slot pad contention was not detected");
+      $fatal(1, "user pad contention was not detected");
     test_io_oe[6] = 0;
     #1ns;
-    if (payload_contention) $fatal(1, "slot pad not released");
+    if (payload_contention) $fatal(1, "user pad not released");
 
     $display("FRAME IO CONTENTION TEST PASS");
     $finish;

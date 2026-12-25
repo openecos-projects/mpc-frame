@@ -1,10 +1,14 @@
-// mpc-frame chip top-level.
-// user_io[6:0] is sampled while reset is asserted and selects one of 128 designs.
-
+// Dedicated hardwired configuration, optional UART management, one shared PLL.
 module FrameTop (
-  input  logic               clock,
-  input  logic               reset,
-  inout  wire [72:0] user_io
+  input wire clock, reset,
+  input wire [6:0] slot_sel,
+  input wire pll_en, pll_bp,
+  input wire [7:0] pll_n,
+  input wire pll_select,
+  input wire [1:0] pll_od,
+  input wire mgmt_en, mgmt_rx,
+  output wire mgmt_tx,
+  inout wire [72:0] user_io
 );
 
   localparam int IO_WIDTH = 73;
@@ -12,13 +16,29 @@ module FrameTop (
   localparam int DESIGN_ID_WIDTH = 7;
   localparam int PAYLOAD_WIDTH = IO_WIDTH;
 
+  wire [19:0] cfg_pads = {pll_en, pll_bp, pll_n, pll_select, pll_od, slot_sel};
+  wire [19:0] pin_profile;
+  wire enable_manager, rx, tx, cpu_tx;
   wire frame_clock;
   wire frame_reset;
   wire [IO_WIDTH-1:0] user_io_in;
 `ifdef FRAME_CX55
   FrameClockPad u_frame_clock_pad (.pad(clock), .clock(frame_clock));
   FrameInputPad u_reset_pad (.pad(reset), .value(frame_reset));
+  for (genvar i = 0; i < 20; i++) begin : g_cfg
+    FrameInputPad u_cfg_pad (.pad(cfg_pads[i]), .value(pin_profile[i]));
+  end
+  FrameInputPad u_mgmt_en (.pad(mgmt_en), .value(enable_manager));
+  FrameInputPad u_mgmt_rx (.pad(mgmt_rx), .value(rx));
+  wire tx_pad, unused_tx;
+  FrameBidirectionalPad u_mgmt_tx (.pad(tx_pad), .value_in(unused_tx),
+    .value_out(tx), .enable(1'b1));
+  assign mgmt_tx = tx_pad;
 `else
+  assign pin_profile = cfg_pads;
+  assign enable_manager = mgmt_en;
+  assign rx = mgmt_rx;
+  assign mgmt_tx = tx;
   assign frame_clock = clock;
   assign frame_reset = reset;
   assign user_io_in = user_io;
@@ -43,12 +63,27 @@ module FrameTop (
 
   wire [DESIGN_COUNT-1:0] board_reset;
   wire board_valid;
+  wire [19:0] cpu_profile;
+  wire [12:0] pll_config;
+  wire [6:0] selected_slot;
+  wire cpu_reset, cpu_run, claimed, isolate, pll_failed;
+  FrameConfigControl u_config (
+    .clock(frame_clock), .reset(frame_reset), .mgmt_en(enable_manager),
+    .claimed(claimed), .cpu_run(cpu_run), .pins(pin_profile), .cpu_profile(cpu_profile),
+    .cpu_reset(cpu_reset), .isolate(isolate), .slot(selected_slot), .pll(pll_config)
+  );
+  assign tx = cpu_reset ? 1'b1 : cpu_tx;
+  FrameManager u_manager (
+    .clock(frame_clock), .reset(cpu_reset), .uart_rx(rx), .uart_tx(cpu_tx),
+    .present(design_present), .selection_valid(selection_valid), .pll_failed(pll_failed),
+    .claimed(claimed), .active(cpu_profile), .run_request(cpu_run)
+  );
   FrameDesignControl #(
     .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH),
     .RESET_RELEASE_CYCLES(2)
   ) u_design_control (
-    .clock(frame_clock), .reset(frame_reset),
-    .async_design_id(user_io_in[DESIGN_ID_WIDTH-1:0]),
+    .clock(frame_clock), .reset(isolate),
+    .async_design_id(selected_slot),
     .design_present(design_present),
     .design_id(design_id), .selection_valid(board_valid),
     .design_selected(design_selected),
@@ -59,44 +94,9 @@ module FrameTop (
   // Empty slots must not instantiate an ICG or load the source clock tree.
   `include "FrameMacroInstances.svh"
 
-  // The external drivers release [6:0] and [72:60] at reset deassertion. Keep
-  // the mux select and the PLL programming frozen until the next reset.
-  (* ASYNC_REG = "TRUE" *) logic [12:0] straps_meta, straps;
-  always_ff @(posedge frame_clock) begin
-    if (frame_reset) begin
-      straps_meta <= user_io_in[72:60];
-      straps <= straps_meta;
-    end
-  end
-  wire pll_en = straps[12];
-  wire pll_bp = straps[11];
-  wire [7:0] pll_n = straps[10:3];
-  wire pll_select = straps[2];
-  wire [1:0] pll_od = straps[1:0];
-
-  // REFCLK = 25 MHz, VCO = 500..1200 MHz, N >= 17. Ignore unused
-  // pins in direct and BP modes. Unknown required bits fail closed in sim.
-  logic direct, bypass, multiply;
-  always_comb begin
-    direct = 0;
-    bypass = 0;
-    multiply = 0;
-    case (pll_en)
-      1'b0: direct = 1;
-      1'b1: case (pll_bp)
-        1'b1: bypass = 1;
-        1'b0: case (pll_od)
-          2'd0, 2'd1, 2'd2, 2'd3: begin
-            if ((!pll_select && pll_n >= 20 && pll_n <= 48) ||
-                ( pll_select && pll_n >= 17 && pll_n <= 24)) multiply = 1;
-          end
-          default: ;
-        endcase
-        default: ;
-      endcase
-      default: ;
-    endcase
-  end
+  wire direct, bypass, multiply;
+  FramePllDecode u_decode (.profile(pll_config), .direct(direct),
+    .bypass(bypass), .multiply(multiply));
 
   wire pll_source, pll_gate;
   wire pll_selected = (bypass || multiply) && (|design_selected);
@@ -109,8 +109,8 @@ module FrameTop (
   (* keep, dont_touch = "true" *)
   PLL_TOP u_pll (
     .REFCLK(refclk), .EN(pll_enable), .BP(bypass),
-    .N(multiply ? pll_n : 8'd32), .SELECT(multiply && pll_select),
-    .OD(multiply ? pll_od : 2'b11),
+    .N(multiply ? pll_config[10:3] : 8'd32), .SELECT(multiply && pll_config[2]),
+    .OD(multiply ? pll_config[1:0] : 2'b11),
     .CKOUT1(pll_source), .CKOUT2(), .CKTST(),
 `ifdef SYNTHESIS
     // Power terminals are connected by the physical global_connect rules.
@@ -123,9 +123,9 @@ module FrameTop (
   FramePllControl u_pll_control (
     .board_clock(frame_clock), .request(pll_selected),
     .pll_clock(pll_source), .reference_clock(refclk),
-    .pll_enable(pll_enable), .gate_enable(pll_gate), .slot_reset(pll_reset)
+    .pll_enable(pll_enable), .gate_enable(pll_gate), .slot_reset(pll_reset), .failed(pll_failed)
   );
-  // The source changes only under external reset with all gates closed.
+  // The source changes only during isolation with all gates closed.
   // A bad tuple leaves EN, REFCLK, all slot gates and pad enables off.
   wire clock_source = direct ? frame_clock : pll_source;
   wire [DESIGN_COUNT-1:0] clock_enable = direct ? design_clock_enable :
@@ -158,8 +158,7 @@ module FrameTop (
     .io_out(payload_out), .io_oe(payload_oe)
   );
 
-  // Payload 0..65 maps to pads 7..72. The seven slot-select pads
-  // become payload 66..72 after reset. Use one mapping in both views.
+  // Fixed payload rotation in both views. No user pin configures the frame.
   for (genvar pad_index = 0; pad_index < IO_WIDTH; pad_index++) begin : g_frame_io
     localparam int BIT_INDEX = (pad_index + IO_WIDTH - DESIGN_ID_WIDTH) % IO_WIDTH;
     assign payload_in[BIT_INDEX] = user_io_in[pad_index];

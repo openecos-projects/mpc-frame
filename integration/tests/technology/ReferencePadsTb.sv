@@ -4,11 +4,13 @@ module ReferencePadsTb;
   logic clock = 0;
   logic reset = 1;
   tri [72:0] user_io;
-  assign user_io[6:0] = reset ? 7'd0 : 7'bz;
   assign user_io[7] = 1'b1;
   assign user_io[12] = 1'b0;
-  assign user_io[72:60] = reset ? 13'd0 : 13'bz;
-  FrameTop dut(.*);
+  wire [12:0] straps = 13'd0;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
+    .slot_sel(7'd0), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   always #10 clock = ~clock;
   logic [31:0] command;
   initial begin

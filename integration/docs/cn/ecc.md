@@ -2,9 +2,13 @@
 
 [English](../en/ecc.md)
 
-所有组装均含一颗[共享 PLL](pll.md)。`PLL_TIMING=32,0,3` 是 100 MHz 输出约束的缺省值，`PLL_TIMING=bp` 约束 25 MHz。`REFERENCE_PLL=1` 配置槽位 0 的固件和仿真。实板由复位引脚选钟。验收到含抽象宏的填充 DEF，排除 GDS。
+所有组装均含一颗[共享 PLL](pll.md)。`PLL_TIMING=32,0,3` 是 100 MHz 输出约束的缺省值，`PLL_TIMING=bp` 约束 25 MHz。`REFERENCE_PLL=1` 配置槽位 0 的固件和仿真。实板通过独立引脚或[管理核](control-plane.md)选钟。验收到含抽象宏的填充 DEF，排除 GDS。
 
 默认的 [assembly.json](../../assembly.json) 启用槽位 0 的 reference SoC，包含实际时钟门、CDG IO 与外接存储器接口。ECC 直接读取 [CX55 交付](tapeout.md) 中的综合源文件和工艺单元端口声明。仿真模型和加速存储器不参与综合。使用信号网表视图的客户硬宏缺少完整的 LEF、Liberty 和 GDS 绑定，入口会拒绝这种配置。支持与框架一起综合的 RTL 视图。
+
+`make management-audit ECC_RUN=chip-drc` 在 DRC 通过后核对 98 个信号 pad、顶层端口方向、连线、槽位时钟门、PLL、工具和源码摘要。默认组装仅包含槽 0 的参考 SoC。
+
+综合完成后运行 `make mapped-reference-test ECC_RUN=chip-drc`。测试检查空槽隔离，并在四种配置下核对槽 0 的时钟周期和首条 Flash 读命令。管理核使能但尚未接管时，硬接线 BP 提供 25 MHz。独立引脚设置 `20,1,3` 时输出 125 MHz。UART 接管后输出 100 MHz，硬件屏蔽后恢复为 50 MHz。综合网表仿真只检查功能，实际频率还需时序验证。
 
 ## 环境
 

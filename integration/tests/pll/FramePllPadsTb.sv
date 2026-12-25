@@ -3,14 +3,16 @@ module FramePllPadsTb;
   timeunit 1ns; timeprecision 1ps;
   logic clock = 0, reset = 1;
   logic [6:0] id = 7;
-  logic user_drive = 0, ref_drive = 0, drive_straps = 0;
+  logic user_drive = 0, ref_drive = 0;
   tri [72:0] user_io;
-  assign user_io[6:0] = drive_straps ? id : 7'bz;
   assign user_io[16:15] = user_drive ? 2'b01 : 2'bzz;
   assign user_io[7] = ref_drive ? 1'b1 : 1'bz;
   assign user_io[12] = ref_drive ? 1'b0 : 1'bz;
-  assign user_io[72:60] = drive_straps ? (id == 0 ? 13'h1103 : 13'd0) : 13'bz;
-  FrameTop dut(.*);
+  wire [12:0] straps = id == 0 ? 13'h1103 : 13'd0;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
+    .slot_sel(id), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   always #10 clock = !clock;
 
   integer ref_edges = 0, user_edges = 0;
@@ -37,8 +39,7 @@ module FramePllPadsTb;
     #2 id = slot;
     @(negedge clock);
     if (user_io[6:0] !== 7'bz || user_io[72:60] !== 13'bz || dut.payload_oe !== 0)
-      $fatal(1, "slot or PLL pads still driven on reset");
-    drive_straps = 1;
+      $fatal(1, "user pads still driven on reset");
     repeat (19) @(negedge clock);
     if (dut.payload_oe !== 0 || user_io[59:7] !== {53{1'bz}}) $fatal(1, "reset isolation");
     user_edges = 0;
@@ -46,7 +47,6 @@ module FramePllPadsTb;
     user_drive = slot == 7;
     ref_drive = slot == 0;
     start = $time;
-    drive_straps = 0;
     reset = 0;
   endtask
 

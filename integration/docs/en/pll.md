@@ -1,4 +1,4 @@
-# Shared SoC PLL and reset straps
+# Shared SoC PLL and dual configuration
 
 [中文说明](../cn/pll.md)
 
@@ -8,23 +8,11 @@
 
 Use the [`mpc73-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
-Run `make export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. Ignore `io_in[72:53]` during reset. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
+Run `make export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
 ## Board procedure
 
-1. Supply a continuous 50 MHz clock. Follow the [reset protocol](design-control.md) and assert `reset` synchronously for at least 20 rising edges. Wait until the chip releases the pads before driving straps. The bench waits a board cycle. Account for actual IO disable time on hardware.
-2. Drive `user_io[6:0]` for the slot and `user_io[72:60]` as shown below. Hold all selection bits stable across at least the last two rising edges under reset with adequate setup and hold. Set the 13 clock bits to zero for direct operation. Avoid floating inputs.
-3. Release reset synchronously and relinquish the strap drivers at deassertion. Switch to the user's IO protocol before its outputs enable. Permanent strong pulls can interfere with those outputs.
-4. All 73 payload bits are available at runtime. Changes on the pins cannot reselect the clock or slot. Repeat the whole reset sequence to change slot, retune or recover from a clock fault.
-
-| External pads | During reset | User bits during operation |
-| --- | --- | --- |
-| `user_io[6:0]` | `design_id[6:0]` | 72:66 |
-| `user_io[72]` | `pll_en` | 65 |
-| `user_io[71]` | `pll_bp` | 64 |
-| `user_io[70:63]` | `pll_n[7:0]` | 63:56 |
-| `user_io[62]` | `pll_select` | 55 |
-| `user_io[61:60]` | `pll_od[1:0]` | 54:53 |
+Keep the 50 MHz board clock running. Connect `slot_sel[6:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. The [UART manager](control-plane.md) uses the same 13 high bits of the 20-bit profile, with the slot in the low seven bits.
 
 | `pll_en` | `pll_bp` | N | SELECT | OD | Example word | Slot clock |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -36,7 +24,7 @@ Run `make export`. The same RTL archive can be exercised at multiple frequencies
 
 The board clock divides by two to produce a 25 MHz REFCLK. In multiplier mode `FVCO = 25 × N × (1 + SELECT)` MHz and `FOUT = FVCO / 2^OD` for OD from 0 to 3. The [PLL_V02p2 specifications](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) require N ≥ 17 and a 500–1200 MHz VCO. Use N=20–48 for SELECT=0 or N=17–24 for SELECT=1. The 148 tuples span 62.5–1200 MHz with some equivalent frequencies. Achievable frequency depends on the clock path and design timing.
 
-Invalid multiplier combinations and empty slots leave EN and REFCLK low, gates closed, resets asserted and pad drivers off. Four-state tests also exercise unknown required bits. Hardware cannot reliably detect floating or metastable inputs.
+An empty slot or invalid hardwired multiplication setting keeps EN and REFCLK low, gates closed, resets asserted and pad drivers off. The [manager](control-plane.md) rejects such commits and preserves the live state. Four-state tests exercise unknown required bits. Hardware cannot reliably detect floating or metastable inputs.
 
 ## Startup and clock loss
 
@@ -51,7 +39,7 @@ Activity detection relies on the board clock. It cannot guarantee frequency accu
 `make setup` installs the pinned Kit and invokes `make pll-setup`. Set `ICS55_PLL_ROOT` for local upstream views. `make pll-verify` checks the [manifest](../../technology/cx55/pll.sha256). An assembly with a single user slot looks like this.
 
 ```json
-{"reference": false, "macros": [{"slot": 42, "rtl_export": "exports/user.tar"}]}
+{"reference": false, "macros": [{"slot": 1, "rtl_export": "exports/user.tar"}]}
 ```
 
 ```sh
@@ -63,9 +51,9 @@ make ecc-drc ECC_RUN=user-200 PLL_TIMING=32,0,2
 make ecc-audit ECC_RUN=user-200
 ```
 
-`REFERENCE_PLL=1` requires slot 0 and configures reference firmware, the SoC package and [reference simulation](../../reference/docs/verilator.en.md) for 100 MHz. The default is 50 MHz. Physical pins still select the actual mode. Only these two reference firmware configurations are tested. Adapt firmware and peripherals for other rates. `make reference-test` and `make reference-test REFERENCE_PLL=1` cover boot, UART, GPIO and PSRAM.
+`REFERENCE_PLL=1` requires slot 0 and configures reference firmware, the SoC package and [reference simulation](../../reference/docs/verilator.en.md) for 100 MHz. The default is 50 MHz. Dedicated pins or the management CPU select the actual mode. Only these two reference firmware configurations are tested. Adapt firmware and peripherals for other rates. `make reference-test` and `make reference-test REFERENCE_PLL=1` cover boot, UART, GPIO and PSRAM.
 
-`make user-pll-test` sweeps all 8192 reset words through process pads for decode, measures all 148 multiplier periods and checks reset sequencing, pad ownership, invalid inputs and clock loss. `make kit-test` exercises one template export at multiple rates and in repeated slots. `make pll-test` adds the controller, high and low stalls, restart, interrupted startup and reference XIP. Full regression always runs PLL tests.
+`make user-pll-test` sweeps all 8192 hardwired clock words through process pads for decode, measures all 148 multiplier periods and checks reset sequencing, pad ownership, invalid inputs and clock loss. `make kit-test` exercises one template export at multiple rates and in repeated slots. `make pll-test` adds the controller, high and low stalls, restart, interrupted startup and reference XIP. Full regression always runs PLL tests.
 
 ## Backend scope
 

@@ -9,15 +9,14 @@ make reference-verilate
 make reference-sim
 make reference-test
 make reference-test REFERENCE_TEST=uart
-make reference-kit-test REFERENCE_PLL=1
 make reference-test REFERENCE_TEST=psram FAST_PSRAM=0 FAST_FLASH=0
 ```
 
 从主仓库根目录运行。需要支持 RV32IM 的 `riscv64-unknown-elf-` 工具链或自定义 `CROSS_COMPILE`。通过 `ASSEMBLY_OUTPUT` 指定组装目录时，模拟器使用该目录中的 simulation.f 和 assembly.lock.json，要求 `reference=true`。四项回归从源码构建，周期上限均为 300 万。默认 `reference-sim` 运行 hello 并等待 `done!`。自定义镜像使用 `REFERENCE_IMAGE` 和对应的 `UART_STOP_TEXT` 或 `GPIO_EXPECT`。设置多项条件时须全部满足，提前结束、超时、UART 失败标记或帧错误都会失败。
 
-`FrameReferenceSim` 分开处理板端数据、驱动使能和引脚读回。板端在首个板钟周期后驱动选槽和时钟配置，释放复位时撤销。每次求值均检查驱动冲突和外部电平读回。`make reference-kit-test` 使用固定模板的临时导出包占用槽位 42，运行槽位 0 的四项固件测试，核对未选中的用户逻辑不会干扰板端输入。
+`FrameReferenceSim` 分开处理板端数据、驱动使能和引脚读回。板端通过独立引脚选中槽 0 和时钟模式，管理核保持屏蔽。每次求值均检查驱动冲突和外部电平读回。默认参考组装不含用户宏。
 
-GPIO[53:0] 对应 user_io[72:19]，GPIO[60:54] 对应 user_io[6:0]。复位期间选槽和时钟配置优先，运行后才允许对复用位施加 GPIO 激励。GPIO 固件检查 GPIO1[28:22] 的输入与输出。
+GPIO[53:0] 对应 user_io[72:19]，GPIO[60:54] 对应 user_io[6:0]。所有 GPIO 与选槽和 PLL 配置独立。GPIO 固件检查 GPIO1[28:22] 的输入与输出。
 
 `GPIO_EXPECT` 按序匹配，每个槽位 0 时钟上升沿之后最多匹配一项。只有槽位 0 退出复位且掩码内全部位由设计驱动时才采样。`GPIO_EXPECT_MASK` 默认 `0xf`，应只包含期望读回的输出位。空掩码、超出 GPIO[60:0] 的位、与 `GPIO_DRIVE` 重叠的位均会报错。启动回归还使用不写 GPIO 的自跳转固件检查单零和连续零，防止把复位和高阻状态误判为输出。
 

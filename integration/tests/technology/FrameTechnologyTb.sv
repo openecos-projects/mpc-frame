@@ -3,19 +3,20 @@ module FrameTechnologyTb;
   logic clock = 0;
   logic reset = 1;
   logic [6:0] select = 1;
-  logic drive_straps = 0;
   logic data = 1;
   logic force_conflict = 0;
   logic gate_enable = 0;
   logic gate_test_done = 0;
   wire gated_clock;
   tri [72:0] user_io;
-  assign user_io[6:0] = drive_straps ? select : 7'bz;
   assign user_io[15] = data;
   assign user_io[16] = 1'b0;
   assign user_io[7] = force_conflict ? 1'b0 : 1'bz;
-  assign user_io[72:60] = drive_straps ? 13'd0 : 13'bz;
-  FrameTop dut(.*);
+  wire [12:0] straps = 13'd0;
+  wire mgmt_tx;
+  FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
+    .slot_sel(select), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
+    .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
   FrameClockGate gate_probe(.clock(clock), .enable(gate_enable), .gated_clock(gated_clock));
   always #10 clock = ~clock;
 
@@ -33,11 +34,9 @@ module FrameTechnologyTb;
     @(negedge clock); reset = 1; select = slot;
     @(negedge clock);
     if (user_io[6:0] !== 7'bz || dut.payload_oe !== 0)
-      $fatal(1, "slot pads not released before reconfiguration");
-    drive_straps = 1;
+      $fatal(1, "user pads not released before reconfiguration");
     repeat (19) @(negedge clock);
     if (user_io[9:7] !== 3'bzzz) $fatal(1, "pads must release during reset");
-    drive_straps = 0;
     reset = 0;
     repeat (8) @(negedge clock);
   endtask
@@ -47,7 +46,7 @@ module FrameTechnologyTb;
     if (user_io[9:7] !== 3'b111) $fatal(1, "9TSVT flip-flop / 9TLVT and 9THVT inverters");
     if (dut.payload_in[2:0] !== 3'b111) $fatal(1, "driven pad readback disabled");
     if (dut.design_id !== 1 || user_io[6:0] !== 7'b1zzzzzz || dut.payload_in[72] !== 1)
-      $fatal(1, "slot pad 6 did not switch to macro output 72");
+      $fatal(1, "pad 6 did not reflect macro output 72");
     if (dut.design_clock[127] !== 0) $fatal(1, "unselected ICG is running");
     force_conflict = 1;
     #1; if (user_io[7] !== 1'bx) $fatal(1, "opposing pad drivers must resolve to X");

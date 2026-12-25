@@ -16,7 +16,9 @@ make tapeout-export
 
 After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
 
-The SoC contains one [shared PLL](integration/docs/en/pll.md). `make setup` installs and verifies the upstream views. Users connect only `clock`. During reset drive `user_io[6:0]` to select the slot and `user_io[72:60]` to select 50 MHz direct, 25 MHz BP or integer multiplication. Release both groups at deassertion for [73 bidirectional user IOs](integration/docs/en/io-map.md). `REFERENCE_PLL=1` configures reference firmware and simulation for 100 MHz. Hardware follows the pins.
+The SoC uses one [shared PLL](integration/docs/en/pll.md). `make setup` verifies the models. Users connect a single `clock`. The board uses [20 dedicated configuration pins](integration/docs/en/io-map.md) for slot selection, direct 50 MHz, BP 25 MHz or integer multiplication. `mgmt_en=1` lets the [UART management CPU](integration/docs/en/control-plane.md) take priority. Drive it low for hardware fallback. The 98 signal pins include 73 dedicated user IOs. `REFERENCE_PLL=1` sets 100 MHz for reference firmware and simulation.
+
+The default assembly contains only the reference SoC in slot 0. The `macros` list is empty. The global manager occupies no slot. For hardwired reference boot use `slot_sel=0`, `mgmt_en=0` and `pll_en=0`.
 
 ```text
 integration/
@@ -24,6 +26,7 @@ integration/
   libraries.json         Technology functional models and default dependencies
   backend/               ECC project, timing and IO-ring configuration
   rtl/                   FrameTop, clock/reset, and IO control
+  management/            Controller firmware and UART host
   scripts/               Integration, tapeout export, and regression tools
   tests/                 Framework and macro package compatibility tests
   reference/             Reference SoC and software regression

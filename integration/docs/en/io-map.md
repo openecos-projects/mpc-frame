@@ -1,24 +1,32 @@
-# IO mapping and reset handoff
+# Board pins and user IO
 
 [中文说明](../cn/io-map.md)
 
-`FrameTop` exposes `clock`, `reset` and 73 bidirectional pads `user_io[72:0]`. Each `mpc73-v1` design has a single `clock`, `reset` and three 73-bit buses named `io_in`, `io_out` and `io_oe`. The frame handles slot and PLL selection.
+`FrameTop` has 98 signal pins plus power and ground. Configuration and management pins remain dedicated. All 73 user pads carry payload exclusively, including during reset.
 
-| Physical pads | Board drives during reset | User bits at runtime | Reference function at runtime |
+| Pins | Direction | Count | Purpose |
 | --- | --- | --- | --- |
-| `user_io[6:0]` | Slot `design_id[6:0]` | `io_*[72:66]` | GPIO1[28:22] |
-| `user_io[59:7]` | No configuration role | `io_*[52:0]` | [Serial interfaces and GPIO](reference-design.md) |
-| `user_io[72:60]` | [13 PLL settings](pll.md) | `io_*[65:53]` | GPIO1[21:9] |
-
-User bit `n` maps to physical pad `(n + 7) % 73`. For example, `io_out[0]` drives `user_io[7]`, `io_in[65]` reads `user_io[72]` and `io_oe[72]` controls the direction of `user_io[6]`. The [handoff lock](tapeout.md) lists this mapping in `io_pad_by_bit`.
+| `clock`, `reset` | Input | 2 | Continuous 50 MHz board clock and synchronous active-high reset |
+| `slot_sel[6:0]` | Input | 7 | Slot 0 for the optional reference design and 1–127 for users |
+| `pll_en`, `pll_bp`, `pll_n[7:0]`, `pll_select`, `pll_od[1:0]` | Input | 13 | [Direct, BP or programmable multiplier](pll.md) |
+| `mgmt_en`, `mgmt_rx` | Input | 2 | High enables management takeover. Connect RX to host TX |
+| `mgmt_tx` | Output | 1 | Connect to host RX, idle high |
+| `user_io[72:0]` | Bidirectional | 73 | Active slot payload |
 
 ## Board procedure
 
-1. Supply a continuous 50 MHz board clock. Assert `reset` synchronously for at least 20 rising edges. The chip disables all outputs. Wait for release before driving either group of straps. Simulation leaves one board cycle for turnaround. Allow for actual IO disable time on hardware.
-2. Slot 0 is reserved for the reference design. User slots span 1–127. Keep all 20 settings stable across at least the final two rising edges under reset, including setup and hold.
-3. Deassert reset synchronously and relinquish both groups of straps. Complete the handoff before chip outputs enable. Avoid permanent strong pulls. Follow the [startup sequence](design-control.md) until the slot exits reset. Empty slots and invalid configurations remain isolated.
-4. Pin changes during operation cannot change slots or clocks. Reset to reconfigure. See [PLL settings](pll.md).
+For hardwired use tie `mgmt_en` low and `mgmt_rx` high. Assert `reset` for at least 20 rising board edges with the slot and PLL fields stable across the final two edges. Settings freeze on release. Leave the pins driven. Reset or [mask the manager](control-plane.md) to resample. Empty slots and invalid hardwired multiplication settings stay isolated.
 
-## User design
+The management UART uses its own RX and TX. Slot 0 retains its UART on `user_io[7]` and `user_io[8]`. Both links can operate simultaneously. Quiesce external drivers and prepare IO for the target slot before switching. See [configuration and recovery](control-plane.md).
 
-`io_in[n]` reads the resolved pad level. When `io_oe[n] = 1` the chip drives `io_out[n]`. When `io_oe[n] = 0` the chip releases the pad. Drive defined values on all outputs and enables. Clear unused enables and all enables during reset. Ignore `io_in[72:53]` during reset. Simultaneous board and chip drivers constitute contention even if they drive the same value.
+## Fixed mapping
+
+User bit `n` maps to physical pad `(n + 7) % 73`. The [handoff lock](tapeout.md) lists this mapping in `io_pad_by_bit`.
+
+| Physical pads | User bits | Reference function |
+| --- | --- | --- |
+| `user_io[6:0]` | `io_*[72:66]` | GPIO1[28:22] |
+| `user_io[59:7]` | `io_*[52:0]` | [Serial interfaces and GPIO](reference-design.md) |
+| `user_io[72:60]` | `io_*[65:53]` | GPIO1[21:9] |
+
+An `mpc73-v1` design connects only `clock`, `reset` and three 73-bit buses. `io_in[n]` reads the resolved pad level. When `io_oe[n]=1` the chip drives `io_out[n]`. Otherwise it releases the pad. Tie unused outputs and enables low and clear all enables during reset. Simultaneous board and chip drives count as contention even at equal levels.

@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 
 import pll
+import management
 from integrate import assembly, integrate, libraries, reference_hz
 from mpc_macro.macro_contract import INTERFACE, MacroError, read_json, write_json
 from mpc_macro.svtools import DECLARATIONS, declarations, parse_group, parse_text, syntax
@@ -93,7 +94,11 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
 
         copy(generated / 'FrameMacroInstances.svh', 'rtl/FrameMacroInstances.svh')
         common = ['+define+FRAME_CX55', '+incdir+rtl']
-        for name in ('FrameClockGate', 'FrameDesignControl', 'DesignIoMux', 'FramePads'):
+        common.append(copy(generated / 'FrameMgmtCpu.sv', 'rtl/FrameMgmtCpu.sv'))
+        copy(management.ROOT / 'integration/reference/LICENSE', 'management/LICENSE')
+        for filename in ('control.S', 'host.py'):
+            copy(management.ROOT / 'integration/management' / filename, 'management/' + filename)
+        for name in (*management.RTL, 'FrameClockGate', 'FrameDesignControl', 'DesignIoMux', 'FramePads'):
             common.append(copy(root / f'integration/rtl/{name}.sv', f'rtl/{name}.sv'))
         try:
             bundle = pll.verify(pll.source())
@@ -273,17 +278,18 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             notes.append('STRUCTURAL CHECK ONLY (no functional tests) for slots ' + ', '.join(untested) + '.')
         if config['reference']:
             notes.extend([
-                f"Slot 0 firmware expects {firmware_hz // 1000000} MHz. Match the external reset straps.",
+                f"Slot 0 firmware expects {firmware_hz // 1000000} MHz. Match the selected clock configuration.",
                 'Reference simulation uses PLIC and RCU compatibility views under checks/.',
                 'Supply external flash and PSRAM models for reference simulation.',
             ])
         else:
             notes.append('Reference slot 0 is disabled.')
         notes.extend([
-            'Hold reset high for >=20 board edges, with slot [6:0] and straps stable for the final two.',
-            'Wait for pad outputs to turn off before driving reset straps. Keep the board clock running.',
-            'Drive user_io[72:60] = {pll_en, pll_bp, N[7:0], SELECT, OD[1:0]} during reset only.',
-            'Release both slot and clock drivers at reset deassertion. All 73 pads then belong to the selected slot.',
+            'Keep 50 MHz running. Hold reset high for >=20 clocks. Use dedicated slot_sel[6:0],',
+            'pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]. Hold stable for the final two edges.',
+            'mgmt_en=0 masks the manager. Hold the pin profile stable before masking and for 30 clocks.',
+            'mgmt_en=1 allows a valid UART APPLY or STOP to override pins. RX/TX idle high, 115200 8N1.',
+            'Use python3 management/host.py --help for the host protocol. All user pads are dedicated to slots.',
             f'{INTERFACE} IO bits 0..65 map to pads 7..72. Bits 66..72 map to pads 0..6.',
             'For slot 0, GPIO 0..53 use pads 19..72 and GPIO 54..60 use pads 0..6.',
             'pll_en=0 selects 50 MHz direct. With pll_en=1, BP gives 25 MHz or use 25*N*(1+SELECT)/2^OD MHz.',
@@ -294,7 +300,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         notes.append('Abstract PLL only. No PLL GDS. Keep downloaded views out of public releases.')
         (staging / 'README.md').write_text(
             '# CX55 FrameTop logical handoff\n\n'
-            'Top: FrameTop; clock/reset/user_io[72:0]. Read synthesis.f using -F semantics.\n'
+            'FrameTop has 98 signal pads including mgmt_en, mgmt_rx and mgmt_tx. Read synthesis.f using -F semantics.\n'
             'Link the real ICsprout55 CDG/9T libraries and macro timing models in the team backend.\n'
             'Do not synthesize models/*.sv or models/*.v. Hard macros use preserved blackboxes.\n'
             'Source constraints/preserve_macros.tcl after link, before compile.\n'
@@ -310,13 +316,11 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         write_json(staging / 'tapeout.lock.json', {
             'validation': validation,
             'format': 1, 'technology': 'cx55', 'top': 'FrameTop', 'reference': config['reference'],
-            'interface': INTERFACE, 'slot_reset_pins': [6, 0],
+            'interface': INTERFACE, 'management': management.CONTRACT,
             'io_pad_by_bit': list(range(7, 73)) + list(range(7)),
             'reference_hz': firmware_hz,
             'pll': {'commit': pll.COMMIT, 'board_hz': 50000000, 'reference_hz': 25000000,
-                    'instance': 'u_pll', 'timing': timing,
-                    'reset_pins': {'pll_en': 72, 'pll_bp': 71, 'pll_n': [70, 63],
-                                   'pll_select': 62, 'pll_od': [61, 60]}},
+                    'instance': 'u_pll', 'timing': timing},
             'libraries': {name: sha for name, (sha, _) in used.items()}, 'slots': lock_slots,
             'files': {p.relative_to(staging).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                       for p in sorted(staging.rglob('*')) if p.is_file()},

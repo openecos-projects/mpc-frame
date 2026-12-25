@@ -2,11 +2,11 @@
 
 [中文说明](../cn/tapeout.md)
 
-Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, Liberty, constraints and provenance. `tapeout.lock.json` records reset straps in `pll.reset_pins`, the constraint target in `pll.timing` and reference firmware frequency in `reference_hz`. The board selects the actual clock during reset.
+Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, Liberty, constraints and provenance. The lock records the target in `pll.timing` and reference firmware frequency in `reference_hz`.
 
-In `tapeout.lock.json`, `interface` is `mpc73-v1`, `slot_reset_pins` gives the reset slot range and `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for user bit `n`. All 73 user pads are bidirectional.
+In `tapeout.lock.json`, `interface` is `mpc73-v1` and `management` records CPU provenance, configuration pins, UART rate and word size. `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for each user bit. The management/ directory contains firmware source, the [host tool](control-plane.md) and licensing information.
 
-FrameTop exposes `clock`, `reset` and `user_io[72:0]`. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
+FrameTop exposes 98 signal pins. Daily integration uses logical pins and a lightweight slot 0 placeholder. The handoff enables `FRAME_CX55` and includes the real SoC when reference is enabled. Use the same `ASSEMBLY=...` for integration and export. The default destination is `dist/tapeout/`. Existing handoffs are protected from overwrite.
 
 `make tapeout-export` reruns assembly lint and supplied boundary tests on the current inputs. Failure prevents publication. The `validation` section in `tapeout.lock.json` records the Verilator version and assembly lint result. Look up each slot's `artifact` digest in `validation.artifacts` to find its status, test names and tested views. The digest covers tests, design views and dependency hashes. The status `passed` covers the supplied tests. A `structural_only` entry has no functional tests. The handoff README lists these slots. Reference firmware, process pads and physical implementation have [separate checks](verification.md).
 
@@ -25,7 +25,8 @@ The models come from [ICsprout55 525ac377](https://github.com/openecos-projects/
 | Signal | Cell and configuration |
 | --- | --- |
 | clock | POSCXFR with E=1, XIN at the pin, XC driving the internal clock and XOUT open |
-| reset | PDISDU with IE=1 and ST, PU, PD low |
+| reset, slot_sel[6:0], pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], mgmt_en, mgmt_rx | PDISDU with IE=1 and ST, PU, PD low |
+| mgmt_tx | PDBSDU with OE tied high, idle high |
 | user_io[72:0] | PDBSDU with the selected OE, IE=1 for readback, ST, PU, PD low and S2..S0=011 |
 | Each occupied clock | CKGTX1_9TSVT with CK, E, Q for source, enable and gated clock, TE=0 |
 

@@ -2,9 +2,9 @@
 
 [English](../en/reference-design.md)
 
-`REFERENCE_PLL=1` 为槽位 0 生成 100 MHz 固件和仿真激励，缺省为 50 MHz。实际工作频率由复位时的[共享 PLL 引脚](pll.md)决定，运行参考固件时请匹配配置。
+`REFERENCE_PLL=1` 为槽位 0 生成 100 MHz 固件和仿真激励，缺省为 50 MHz。实际工作频率由[共享 PLL 配置](pll.md)决定，运行参考固件时请匹配配置。
 
-下表列出运行时功能，共引出 61 位 GPIO。复位时板端用 `user_io[6:0]` 选择槽位 0，`user_io[72:60]` 设置时钟，释放时交回两组引脚。GPIO1[31:29] 未引出，输入固定为零。[板级交接](io-map.md)适用于重复复位。
+下表列出 61 位 GPIO 及串行外设。通过 `slot_sel=0` 或[管理 UART](control-plane.md) 选择槽 0。管理 UART 和参考固件串口使用独立引脚。GPIO1[31:29] 未引出，输入固定为零。
 
 `integration/reference/` 是 `mpc-frame` 当前附带的 SoC 参考设计。
 
@@ -33,7 +33,7 @@
   | `user_io[50:19]` | GPIO0[31:0] |
   | `user_io[72:51]` | GPIO1[21:0] |
 
-- frame 的通用顶层接口仍为 `clock`、`reset` 和 `user_io`；上述映射是 design 0 参考设计的固定 IO 约定。
+- 上述映射是设计 0 的固定 IO 约定。独立配置端口见[板级引脚](io-map.md)。
 
 ## 参考设计入口
 

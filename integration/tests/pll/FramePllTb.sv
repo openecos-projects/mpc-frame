@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 module FramePllTb;
   logic board_clock = 0, request = 0, stop = 0, power = 0, held_high = 0;
-  wire refclk, en, gate, reset, slot_clock, raw;
+  wire refclk, en, gate, reset, slot_clock, raw, failed;
   wire vdd = power, vss = 0;
   wire monitored = stop ? held_high : raw;
   always #10 board_clock = !board_clock;
@@ -9,7 +9,7 @@ module FramePllTb;
               .DVDD_DRV(vdd), .DVSS_DRV(vss), .REFCLK(refclk), .EN(en),
               .N(8'd32), .OD(2'b11), .BP(1'b0), .SELECT(1'b0),
               .CKOUT1(raw), .CKOUT2(), .CKTST());
-  FramePllControl ctrl(board_clock, request, monitored, refclk, en, gate, reset);
+  FramePllControl ctrl(board_clock, request, monitored, refclk, en, gate, reset, failed);
   FrameClockGate icg(monitored, gate, slot_clock);
   integer edges = 0;
   time prev_edge, prev_ref, enabled;

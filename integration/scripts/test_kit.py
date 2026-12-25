@@ -93,16 +93,16 @@ def main():
         if args.firmware:
             # The template reads one pad and drives another. It must never
             # disturb the board's UART or GPIO inputs while slot 0 is active.
-            write_json(plan, {'reference': True, 'macros': [{'slot': 42, 'rtl_export': package}]})
+            write_json(plan, {'reference': True, 'macros': [{'slot': 1, 'rtl_export': package}]})
             subprocess.run([*make, 'reference-test', f'ASSEMBLY={plan}',
                             f'ASSEMBLY_OUTPUT={work / "assembly"}'], cwd=root, check=True)
             print('REFERENCE KIT PASS: inactive template alongside reference firmware')
             return
 
         for label, reference, ref_pll, slots in [
-            ('solo', False, False, [42]),
-            ('repeated', False, False, [7, 42, 127]),
-            ('shared', True, True, [42]),
+            ('solo', False, False, [1]),
+            ('repeated', False, False, [7, 1, 127]),
+            ('shared', True, True, [1]),
         ]:
             write_json(plan, {'reference': reference, 'macros': [
                 {'slot': i, 'rtl_export': package} for i in slots]})
@@ -121,7 +121,9 @@ def main():
             result, = metadata['validation']['artifacts'].values()
             assert result == {'status': 'passed', 'views_tested': ['rtl'], 'tests': ['smoke']}
             assert metadata['interface'] == lock['interface']
-            assert metadata['slot_reset_pins'] == [6, 0]
+            assert metadata['management'] == lock['management']
+            assert metadata['management']['pins'] == ['mgmt_en', 'mgmt_rx', 'mgmt_tx']
+            assert 'slot_reset_pins' not in metadata and 'reset_pins' not in metadata['pll']
             assert metadata['io_pad_by_bit'] == [(bit + 7) % 73 for bit in range(73)]
             simulate_pads(handoff, log, label, slot7=7 in slots, slot127=127 in slots,
                           reference=reference, ref_pll=ref_pll)
@@ -139,7 +141,7 @@ def main():
             rtl.write_text(feedback)
             bad = export_rtl(kit, *prepare(kit))
             write_json(plan, {'reference': False, 'macros': [
-                {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (42, 127)]})
+                {'slot': i, 'rtl_export': bad.relative_to(work).as_posix()} for i in (1, 127)]})
             failure = log / f'expected-feedback-{bit}.log'
             expect_feedback([*make, 'lint', f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={out}',
                              'REFERENCE_PLL=0'], failure, bit, out / 'assembly.lock.json')

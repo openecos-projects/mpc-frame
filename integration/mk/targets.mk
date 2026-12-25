@@ -22,7 +22,7 @@ INTEGRATE = $(PYTHON) $(INTEGRATION_TOOL) --root $(FRAME_ROOT) --libraries $(LIB
 .PHONY: help setup integrate assemble assembly-test macro-test lint manifest-test macro-e2e-test tapeout-export technology-test regression-fast regression control-test io-contention-test reference-verilate reference-sim reference-test source-tree-check docs-check clean clean-dry-run
 
 help:
-	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  preflight [ASSEMBLY=...] | integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' '  ECC_RUN=NAME make ecc-check | ecc-synth | ecc-drc | ecc-audit | ecc-backend | ecc-status | ecc-resume | ecc-signoff' '  make pll-setup | pll-test | kit-test | regression REFERENCE_PLL=1 | ecc-drc PLL_TIMING=32,0,3 ECC_RUN=pll' '  make mux-ppa [MUX_LABEL=NAME]' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
+	@printf '%s\n' 'Developer integration workspace; edit integration/assembly.json.' '  preflight [ASSEMBLY=...] | integrate [ASSEMBLY=...] | tapeout-export [TAPEOUT_OUTPUT=...]' 'Debug: assemble | lint | assembly-test | macro-test ARTIFACT=...' 'Maintenance: setup | source-tree-check | regression | technology-test | docs-check' '  ECC_RUN=NAME make ecc-check | ecc-synth | ecc-drc | ecc-audit | ecc-backend | ecc-status | ecc-resume | ecc-signoff' '  make management-rom-check | management-test | management-audit | mapped-reference-test | pll-setup | pll-test | kit-test | regression REFERENCE_PLL=1 | ecc-drc PLL_TIMING=32,0,3 ECC_RUN=pll' '  make mux-ppa [MUX_LABEL=NAME]' 'Cleanup: clean-dry-run | clean (keeps dist/ and input files)'
 # Older Git versions can fail on pip's filtered clone of a shallow file:// repo.
 # In that case give pip the committed tree without reading local edits.
 setup:
@@ -72,7 +72,7 @@ control-test:
 		integration/tests/control/FrameControlTb.sv
 	@$(CONTROL_TEST_DIR)/VFrameControlTb
 
-io-contention-test: pll-verify
+io-contention-test: pll-verify management-cpu
 	@mkdir -p $(CONTENTION_TEST_DIR)
 	@$(VERILATOR) --binary --timing --assert --Wall \
 		-Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-DECLFILENAME \
@@ -81,7 +81,7 @@ io-contention-test: pll-verify
 		integration/rtl/FrameClockGate.sv integration/rtl/FrameDesignControl.sv integration/rtl/DesignIoMux.sv \
 		--timescale 1ns/1ps --sched-zero-delay integration/reference/dv/verilator/pll.vlt \
 		integration/rtl/FramePllControl.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v" \
-		+incdir+integration/tests/frame integration/rtl/FrameTop.sv \
+		$(MGMT_RTL) $(MGMT_CPU) +incdir+integration/tests/frame integration/rtl/FrameTop.sv \
 		integration/tests/frame/FrameIoContentionTb.sv
 	@$(CONTENTION_TEST_DIR)/VFrameIoContentionTb
 
@@ -131,7 +131,7 @@ pll-verify:
 	$(PYTHON) integration/scripts/pll.py
 user-pll-test: pll-verify
 	$(PYTHON) integration/scripts/test_user_pll.py --verilator "$(VERILATOR)"
-pll-test: pll-verify user-pll-test
+pll-test: pll-verify management-test user-pll-test
 	@mkdir -p build/pll
 	$(IVERILOG) -g2012 -s FramePllTb -o build/pll/control.vvp \
 		integration/tests/pll/FramePllTb.sv integration/rtl/FramePllControl.sv \
