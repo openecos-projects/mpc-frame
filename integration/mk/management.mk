@@ -20,8 +20,14 @@ MGMT_SOURCES := -I integration/tests/management -I integration/tests/management/
 	integration/rtl/FramePllControl.sv "$(ICS55_PLL_ROOT)/verilog/PLL_TOP.behavioral.v" \
 	integration/rtl/FramePllSim.sv integration/rtl/FrameTop.sv
 
-.PHONY: management-test
-management-test: pll-verify management-core-test management-host-test
+.PHONY: management-test uart-gap-test
+uart-gap-test:
+	@mkdir -p build/management
+	$(IVERILOG) -g2012 -s UartGapTb -I integration/tests/management -o build/management/gap.vvp \
+		integration/rtl/FrameUart.sv integration/tests/management/UartGapTb.sv
+	$(VVP) build/management/gap.vvp
+
+management-test: pll-verify management-core-test management-host-test uart-gap-test
 	$(IVERILOG) -g2012 -s FrameManagerTb -o build/management/manager.vvp $(MGMT_SOURCES) \
 		integration/tests/management/FrameManagerTb.sv
 	$(VVP) build/management/manager.vvp

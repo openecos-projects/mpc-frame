@@ -13,7 +13,10 @@ module FrameUart #(
 );
   localparam integer W = $clog2(BIT_CYCLES);
   localparam logic [W-1:0] LAST = W'(BIT_CYCLES-1);
-  localparam integer TW = $clog2(32*BIT_CYCLES);
+  // Reception completes at the stop-bit sample. Count the rest of the
+  // stop bit before the 32 full idle bits, including for odd dividers.
+  localparam integer GAP_LIMIT = 33*BIT_CYCLES - BIT_CYCLES/2;
+  localparam integer TW = $clog2(GAP_LIMIT);
   function automatic [7:0] crc8(input logic [7:0] seed, data);
     logic [7:0] v;
     v = seed ^ data;
@@ -40,7 +43,7 @@ module FrameUart #(
       valid <= 0;
       if (rx_bit == 0) begin
         if (count != 0) begin
-          if (gap == TW'(32*BIT_CYCLES-1)) count <= 0;
+          if (gap == TW'(GAP_LIMIT-1)) count <= 0;
           else gap <= gap + 1'b1;
         end
         if (prev && !rx_sync[1]) begin

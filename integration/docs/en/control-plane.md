@@ -37,7 +37,7 @@ Choose `direct` (50 MHz), `bp` (25 MHz), a MHz value from `100`, `150`, `200`, `
 
 ## Wire protocol
 
-The UART uses 115200 8N1, idle high, least significant bit first within each byte and 434 board clocks per bit. Request and reply are six bytes each. Send header `A5` for a request or `5A` for a reply, followed by a big-endian 32-bit word and CRC-8 over the preceding five bytes. Use polynomial `0x07`, initial value zero, no reflection and no final XOR. Bad stops, invalid CRC and inter-byte idle of at least 32 bit times discard the partial request. Allow only one outstanding transaction.
+The UART uses 115200 8N1, idle high, least significant bit first within each byte and 434 board clocks per bit. Request and reply are six bytes each. Send header `A5` for a request or `5A` for a reply, followed by a big-endian 32-bit word and CRC-8 over the preceding five bytes. Use polynomial `0x07`, initial value zero, no reflection and no final XOR. Bad stops, invalid CRC and an idle gap of at least 32 bit times (13,888 clocks) from the end of the full stop bit to the next start bit discard the partial request. Allow only one outstanding transaction.
 
 The 20-bit profile is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], 2'b00, slot_sel[4:0]}`. Slot IDs are 0–31. Bits 6 and 5 must be zero. If either is set, STAGE returns `0x10000001` and preserves the shadow register. Slot 0 at 100 MHz uses `0x88180`.
 
