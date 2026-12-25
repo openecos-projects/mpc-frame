@@ -55,7 +55,10 @@ endmodule
 
 def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=False, ref_pll=False, outputs=False):
     root = pll.ROOT
-    params = dict(HAS_SLOT7=slot7, HAS_SLOT127=slot127, HAS_REFERENCE=reference, REF_PLL=ref_pll,
+    ticks = int(os.environ.get('USER_PAD_UART_TICKS', '434'))
+    if ticks not in (64, 434):
+        raise ValueError('USER_PAD_UART_TICKS must be 64 (accelerated) or 434 (115200 baud)')
+    params = dict(TICKS=ticks, HAS_SLOT7=slot7, HAS_SLOT127=slot127, HAS_REFERENCE=reference, REF_PLL=ref_pll,
                   DRIVE_HIGH_PINS=outputs)
     binary = log / f'{label}.vvp'
     run([os.environ.get('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'UserPllTb',
@@ -63,12 +66,15 @@ def simulate_pads(handoff, log, label, *, slot7=False, slot127=False, reference=
          *(f'-PUserPllTb.{k}={int(v)}' for k, v in params.items()), '-o', str(binary),
          '-f', 'simulation.f', str(root / 'integration/tests/pll/UserPllTb.sv')],
         handoff, log / f'{label}-compile.log', 180)
-    run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', 240)
+    # The single-slot bench also performs the full serial takeover. Keep
+    # the HDL watchdog active even on slower hosts running at board baud.
+    timeout = 600 if not slot7 and not reference and ticks == 434 else 240
+    run([os.environ.get('VVP', 'vvp'), str(binary)], handoff, log / f'{label}.log', timeout)
     output = (log / f'{label}.log').read_text()
     assert 'BUS CONFLICT' not in output, output
     if not slot7 and not reference:
         assert 'STRAP DECODE PASS' in output and 'MULTIPLIER SWEEP PASS' in output
-        assert 'USER UART PASS' in output
+        assert f'USER UART PASS {ticks} clocks/bit' in output
     assert 'USER PLL PASS' in output
     assert 'WARNING: checks/apb4_rcu.sv' not in output, output
 

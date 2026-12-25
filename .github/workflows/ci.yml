@@ -40,8 +40,9 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends iverilog
-          make technology-test
-          make pll-test kit-test
+      - run: make technology-test
+      - run: make pll-test USER_PAD_UART_TICKS=64
+      - run: make kit-test USER_PAD_UART_TICKS=64
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:

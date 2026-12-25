@@ -5,7 +5,8 @@ module UserPllTb #(
   parameter bit HAS_SLOT127 = 0,
   parameter bit HAS_REFERENCE = 0,
   parameter bit REF_PLL = 0,
-  parameter bit DRIVE_HIGH_PINS = 0
+  parameter bit DRIVE_HIGH_PINS = 0,
+  parameter integer TICKS = 434
 );
   timeunit 1ns; timeprecision 1ps;
   localparam logic [12:0] DIRECT = 13'h0fff; // unused fields deliberately set
@@ -23,12 +24,13 @@ module UserPllTb #(
   assign user_io[7] = drive_ref ? 1'b1 : 1'bz;
   assign user_io[12] = drive_ref ? 1'b0 : 1'bz;
   assign user_io[72:60] = drive_inputs ? pattern : 13'bz;
-  localparam int TICKS = 434;
   logic mgmt_en = 0;
   `include "Host.svh"
   FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
     .slot_sel(id), .pll_en(straps[12]), .pll_bp(straps[11]), .pll_n(straps[10:3]),
     .pll_select(straps[2]), .pll_od(straps[1:0]), .mgmt_en(mgmt_en), .mgmt_rx(mgmt_rx), .mgmt_tx(mgmt_tx));
+  // Override only the test instance. Keep the board and PLL clocks real.
+  defparam dut.u_manager.uart.BIT_CYCLES = TICKS;
   always #10 clock = !clock;
 
   int current = -1, edges = 0;
@@ -115,6 +117,8 @@ module UserPllTb #(
   // Exercise the same exported user design via the package UART, then
   // recover on the hardwired board clock without CPU participation.
   task automatic uart_user;
+    $display("USER UART START %0d clocks/bit", TICKS);
+    $fflush();
     isolated(2, DIRECT);
     mgmt_en = 1;
     repeat (250) @(negedge clock);
@@ -138,7 +142,7 @@ module UserPllTb #(
     repeat (50) @(negedge clock);
     if (dut.selection_valid !== 1 || dut.pll_enable !== 0 || edges < 10 ||
         user_io[8] !== 1'b1) $fatal(1, "hardwired user recovery");
-    $display("USER UART PASS slot 1, 400 MHz takeover and 50 MHz recovery");
+    $display("USER UART PASS %0d clocks/bit, slot 1, 400 MHz takeover and 50 MHz recovery", TICKS);
   endtask
 
   // Compare before division so fractional outputs cannot pass by truncation.
