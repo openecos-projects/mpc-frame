@@ -52,6 +52,8 @@ class ReferencePllTest(unittest.TestCase):
                 config = tomllib.loads(ecc_flow.placement_profile(source, requested))
                 place = config['params']['step']['placement']['place']
                 self.assertEqual(place.pop('target_density'), expected)
+                legal = config['params']['step']['legalization']['legalization']
+                self.assertEqual(legal['cell_padding_sites'], 3)
                 self.assertEqual(config, tomllib.loads(source))
         for invalid in [0.0, -1.0, 1.01, float('nan')]:
             with self.assertRaisesRegex(ValueError, 'placement density'):

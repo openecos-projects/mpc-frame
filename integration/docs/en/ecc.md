@@ -19,10 +19,14 @@ After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test che
 
 ## Run through DRC
 
+The slot 0 reference uses a 50 MHz board clock and a 100 MHz PLL output constraint. The default placement density is 0.55. The [legalization settings](../../backend/frame.toml) reserve three placement sites on one side of standard cells for pin access. `ECC_PLACEMENT_DENSITY` changes only the placement density. Check routing and the filled layout again after any change to the assembly or physical parameters.
+
 ```sh
-make ecc-drc ECC_RUN=chip-drc
+make ecc-drc ECC_RUN=chip-drc REFERENCE_PLL=1 PLL_TIMING=32,0,3
 make ecc-status ECC_RUN=chip-drc
 make ecc-audit ECC_RUN=chip-drc
+make management-audit ECC_RUN=chip-drc
+make mapped-reference-test ECC_RUN=chip-drc
 ```
 
 `make ecc-drc` creates an independent project named `reference-drc` by default. Pass `ASSEMBLY` and `LIBRARIES` as needed. ECC runs from synthesis through the built-in DRC on the filled DEF. After an interruption, `make ecc-resume ECC_RUN=chip-drc` continues the same range. Specify the original run name for status and resume. Use a new name after input changes. This range ends at DRC and omits the subsequent signoff commands.

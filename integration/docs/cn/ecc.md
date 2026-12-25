@@ -19,10 +19,14 @@
 
 ## 运行到 DRC
 
+槽 0 参考组装使用 50 MHz 板钟和 100 MHz PLL 输出约束。默认布局目标密度为 0.55，[合法化配置](../../backend/frame.toml)在标准单元一侧预留 3 个放置站点，为引脚布线留出空间。`ECC_PLACEMENT_DENSITY` 只改变目标密度。更换组装或物理参数后需重新检查布线和填充后版图。
+
 ```sh
-make ecc-drc ECC_RUN=chip-drc
+make ecc-drc ECC_RUN=chip-drc REFERENCE_PLL=1 PLL_TIMING=32,0,3
 make ecc-status ECC_RUN=chip-drc
 make ecc-audit ECC_RUN=chip-drc
+make management-audit ECC_RUN=chip-drc
+make mapped-reference-test ECC_RUN=chip-drc
 ```
 
 `make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
