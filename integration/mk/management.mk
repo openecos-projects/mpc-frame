@@ -1,6 +1,28 @@
 MGMT_RTL := integration/rtl/FrameBootRom.sv integration/rtl/FrameUart.sv integration/rtl/FramePllDecode.sv integration/rtl/FramePllPreset.sv integration/rtl/FrameManager.sv integration/rtl/FrameConfigControl.sv
 MGMT_CPU := build/management/FrameMgmtCpu.sv
-.PHONY: management-rom-check management-cpu
+ROM_WORK := build/management/rom
+ROM_CELL := ics55_ecos_rom_256x32_m8_b1
+ROM_TEST := integration/tests/management/BootRomTb.sv
+ROM_TOOL := integration/scripts/bootrom.py
+.PHONY: management-rom-check management-cpu management-rom-setup management-rom-test management-rom-compiler-test
+management-rom-setup: management-rom-check
+	$(PYTHON) $(ROM_TOOL) --install
+
+management-rom-test:
+	$(PYTHON) $(ROM_TOOL) --render $(ROM_WORK)
+	cp integration/management/control.romcode $(ROM_WORK)/
+	$(IVERILOG) -g2012 -s BootRomTb -o $(ROM_WORK)/portable.vvp $(ROM_WORK)/FrameRomModel.sv $(ROM_TEST)
+	cd $(ROM_WORK) && "$(VVP)" portable.vvp
+
+management-rom-compiler-test: management-rom-check management-rom-test
+	$(PYTHON) $(ROM_TOOL) --stage $(ROM_WORK)/compiler
+	cp integration/management/control.romcode $(ROM_WORK)/compiler/
+	@set -e; for suffix in _core.v .v; do \
+		$(IVERILOG) -g2012 -s BootRomTb -o $(ROM_WORK)/compiler/rom.vvp \
+			$(ROM_WORK)/compiler/$(ROM_CELL)$$suffix $(ROM_TEST); \
+		(cd $(ROM_WORK)/compiler && "$(VVP)" rom.vvp); \
+	done
+
 management-rom-check:
 	$(PYTHON) integration/management/build.py
 
