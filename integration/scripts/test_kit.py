@@ -141,8 +141,13 @@ def main():
             # The template reads one pad and drives another. It must never
             # disturb the board's UART or GPIO inputs while slot 0 is active.
             write_json(plan, {'reference': True, 'macros': [{'slot': 1, 'rtl_export': package}]})
-            subprocess.run([*make, 'reference-test', f'ASSEMBLY={plan}',
-                            f'ASSEMBLY_OUTPUT={work / "assembly"}'], cwd=root, check=True)
+            options = [*make, f'ASSEMBLY={plan}', f'ASSEMBLY_OUTPUT={work / "assembly"}']
+            run([*options, 'integrate'], root, log / 'integrate.log', 360)
+            lock = work / 'assembly/assembly.lock.json'
+            before = lock.read_bytes()
+            assert read_json(lock)['validation']['artifacts']
+            subprocess.run([*options, 'reference-test'], cwd=root, check=True)
+            assert lock.read_bytes() == before, 'reference tests changed assembly validation'
             print('REFERENCE KIT PASS: inactive template alongside reference firmware')
             return
 

@@ -105,9 +105,9 @@ class RegressionRunner:
                 raise ValueError(f"unknown reference test: {selected}")
 
         if not self.make(
-            "reference/assemble",
-            "assemble",
-            self.log_root / "reference" / "assemble.log",
+            "reference/integrate",
+            "integrate",
+            self.log_root / "reference" / "integrate.log",
         ):
             return
 

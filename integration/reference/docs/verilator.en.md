@@ -12,6 +12,8 @@ make reference-test REFERENCE_TEST=uart
 make reference-test REFERENCE_TEST=psram FAST_PSRAM=0 FAST_FLASH=0
 ```
 
+`make reference-verilate`, `make reference-sim` and `make reference-test` run `make integrate` first. Simulation starts after lint and the supplied tests pass for the current assembly. A failed integration preserves the last successful assembly and its validation record.
+
 Run from the repository root. Use an RV32IM-capable `riscv64-unknown-elf-` toolchain or override `CROSS_COMPILE`. The simulator reads simulation.f and assembly.lock.json from the selected `ASSEMBLY_OUTPUT` and requires `reference=true`. The four tests build firmware from source, each with a 3,000,000-cycle limit. By default `reference-sim` builds hello and waits for `done!`. For a custom image pass `REFERENCE_IMAGE` and the appropriate `UART_STOP_TEXT` or `GPIO_EXPECT`. All configured conditions must match. Early exit, timeout, a UART failure marker or a framing error fails the run.
 
 `FrameReferenceSim` keeps board data, enables and resolved pad values separate. The board uses dedicated pins for slot 0 and clock selection with management masked. Each evaluation checks contention and board input readback. The default reference assembly contains no user macros.

@@ -85,9 +85,9 @@ io-contention-test: pll-verify management-cpu
 		integration/tests/frame/FrameIoContentionTb.sv
 	@$(CONTENTION_TEST_DIR)/VFrameIoContentionTb
 
-reference-verilate: assemble
+reference-verilate: integrate
 	$(MAKE) -C $(REFERENCE_SIM_DIR) verilate TOP=FrameTop RTL_FILELIST=$(REFERENCE_FRAME_FILELIST) TRACE=$(TRACE)
-reference-sim: assemble
+reference-sim: integrate
 	$(MAKE) -C $(REFERENCE_SIM_DIR) sim TOP=FrameTop RTL_FILELIST=$(REFERENCE_FRAME_FILELIST) TRACE=$(TRACE) BOOTROM_IMAGE=$(abspath $(REFERENCE_IMAGE)) UART_STOP_TEXT="$(if $(GPIO_EXPECT),$(UART_STOP_TEXT),$(or $(UART_STOP_TEXT),done!))" $(REFERENCE_SIM_ARGS)
 reference-test:
 	$(PYTHON) $(REGRESSION_TOOL) --root $(FRAME_ROOT) --trace $(TRACE) reference $(if $(REFERENCE_TEST),--test $(REFERENCE_TEST),) $(if $(REFERENCE_TIMEOUT),--timeout $(REFERENCE_TIMEOUT),)

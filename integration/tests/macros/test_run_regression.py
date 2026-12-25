@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import yaml
@@ -113,6 +114,14 @@ class ReferenceRunnerTest(unittest.TestCase):
                 )
             )
             self.assertIn("TIMEOUT after 1s", log.read_text(encoding="utf-8"))
+
+    def test_reference_stops_if_assembly_validation_fails(self):
+        runner = run_regression.RegressionRunner(REPOSITORY_ROOT, trace=False)
+        with patch.object(runner, "make", return_value=False) as make, patch.object(runner, "run") as run:
+            runner.reference("boot")
+            make.assert_called_once()
+            self.assertEqual(make.call_args.args[1], "integrate")
+            run.assert_not_called()
 
     def test_reference_timeout_is_optional(self):
         parser = run_regression._parser()
