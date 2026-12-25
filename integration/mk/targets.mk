@@ -131,7 +131,14 @@ pll-verify:
 	$(PYTHON) integration/scripts/pll.py
 user-pll-test: pll-verify
 	$(PYTHON) integration/scripts/test_user_pll.py --verilator "$(VERILATOR)"
-pll-test: pll-verify management-test user-pll-test
+.PHONY: pll-preset-test
+pll-preset-test:
+	@mkdir -p build/pll
+	$(IVERILOG) -g2012 -s FramePllPresetTb -o build/pll/presets.vvp \
+		integration/tests/pll/FramePllPresetTb.sv integration/rtl/FramePllPreset.sv integration/rtl/FramePllDecode.sv
+	$(VVP) build/pll/presets.vvp
+
+pll-test: pll-verify pll-preset-test management-test user-pll-test
 	@mkdir -p build/pll
 	$(IVERILOG) -g2012 -s FramePllTb -o build/pll/control.vvp \
 		integration/tests/pll/FramePllTb.sv integration/rtl/FramePllControl.sv \
