@@ -6,29 +6,31 @@
 
 ## User design
 
-Use the [`mpc94-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
+Use the [`mpc109-v1` interface](io-map.md) and use only `clock`. The Kit manifest, exports and [assembly entries](integration.md) reject clock-source fields. Users need no PLL instance or configuration ports. The template bench uses an ideal 50 MHz clock. Agree on frequency, divider settings and timing budgets for frequency-sensitive logic such as a UART.
 
 Run `make export`. The same RTL archive can be exercised at multiple frequencies. A netlist has the same clock port and must meet the intended operating frequency. All bits are available in operation. Allow the clock to stop and disable outputs in reset.
 
 ## Board procedure
 
-Keep the 50 MHz board clock running. Connect `slot_sel[4:0]` and the 13 PLL inputs as shown in the [pin map](io-map.md). The clock word from high to low is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0]}`. Hold `mgmt_en=0` and follow the [reset protocol](design-control.md) for hardwired operation. In the 20-bit [UART profile](control-plane.md), bits `[19:7]` carry the same PLL settings and bits `[4:0]` select the slot (0–31). Set the reserved bits `[6:5]` to zero.
+Keep the 50 MHz board clock running and tie `mgmt_en` low. Wire `slot_sel[4:0]`, `pll_en` and `pll_cfg[2:0]` as in the [pin map](io-map.md) and follow the [reset protocol](design-control.md). With `pll_en=0` the board clock passes through regardless of `pll_cfg`. With `pll_en=1` the [preset decoder](../../rtl/FramePllPreset.sv) maps `000` to BP and the remaining codes to `50 × (cfg + 1)` MHz.
 
-| `pll_en` | `pll_bp` | N | SELECT | OD | Example word | Slot clock |
+Under [UART](control-plane.md) control, bits `[19:7]` of the 20-bit profile specify `{EN,BP,N[7:0],SELECT,OD[1:0]}` directly. Set `[6:5]` to zero and use `[4:0]` for the slot. The table gives the equivalent UART fields.
+
+| `pll_en` | `pll_cfg[2:0]` | N | SELECT | OD | UART `[19:7]` | Slot clock |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | Any | Any | Any | Any | `0x0000` | 50 MHz direct, macro EN and REFCLK low |
-| 1 | 1 | Any | Any | Any | `0x1800` | 25 MHz, BP passes REFCLK |
-| 1 | 0 | 32 | 0 | 3 | `0x1103` | 100 MHz |
-| 1 | 0 | 24 | 0 | 2 | `0x10C2` | 150 MHz |
-| 1 | 0 | 32 | 0 | 2 | `0x1102` | 200 MHz |
-| 1 | 0 | 40 | 0 | 2 | `0x1142` | 250 MHz |
-| 1 | 0 | 24 | 0 | 1 | `0x10C1` | 300 MHz |
-| 1 | 0 | 28 | 0 | 1 | `0x10E1` | 350 MHz |
-| 1 | 0 | 32 | 0 | 1 | `0x1101` | 400 MHz |
+| 1 | `000` | Any | Any | Any | `0x1800` | 25 MHz, BP passes REFCLK |
+| 1 | `001` | 32 | 0 | 3 | `0x1103` | 100 MHz |
+| 1 | `010` | 24 | 0 | 2 | `0x10C2` | 150 MHz |
+| 1 | `011` | 32 | 0 | 2 | `0x1102` | 200 MHz |
+| 1 | `100` | 40 | 0 | 2 | `0x1142` | 250 MHz |
+| 1 | `101` | 24 | 0 | 1 | `0x10C1` | 300 MHz |
+| 1 | `110` | 28 | 0 | 1 | `0x10E1` | 350 MHz |
+| 1 | `111` | 32 | 0 | 1 | `0x1101` | 400 MHz |
 
-The board clock divides by two to produce a 25 MHz REFCLK. In multiplier mode `FVCO = 25 × N × (1 + SELECT)` MHz and `FOUT = FVCO / 2^OD` for OD from 0 to 3. The [PLL_V02p2 specifications](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) require N ≥ 17 and a 500–1200 MHz VCO. The [hardware decoder](../../rtl/FramePllDecode.sv) accepts only exact outputs of 100, 150, 200, 250, 300, 350 or 400 MHz. The table lists one preset per frequency. Six other `N,SELECT,OD` tuples are valid. At 150 MHz use `48,0,3` or `24,1,3`, at 250 MHz use `20,0,1` or `20,1,2`, and at 300 MHz use `48,0,2` or `24,1,2`. All other multiplier settings are rejected. Achievable frequency depends on the clock path and design timing.
+The board clock divides by two to produce a 25 MHz REFCLK. In multiplier mode `FVCO = 25 × N × (1 + SELECT)` MHz and `FOUT = FVCO / 2^OD` for OD from 0 to 3. The [PLL_V02p2 specifications](https://github.com/openecos-projects/ics55_ecos_pll/blob/ada5bed6c7997c6737af173830a23ab1b43caf19/README.md#L65-L97) require N ≥ 17 and a 500–1200 MHz VCO. The [hardware decoder](../../rtl/FramePllDecode.sv) accepts only exact outputs of 100, 150, 200, 250, 300, 350 or 400 MHz. The table lists one board preset per frequency. UART also supports six other `N,SELECT,OD` tuples. At 150 MHz use `48,0,3` or `24,1,3`, at 250 MHz use `20,0,1` or `20,1,2`, and at 300 MHz use `48,0,2` or `24,1,2`. All other multiplier settings are rejected. Achievable frequency depends on the clock path and design timing.
 
-An empty slot or invalid hardwired multiplication setting keeps EN and REFCLK low, gates closed, resets asserted and pad drivers off. The [manager](control-plane.md) rejects such commits and preserves the live state. Four-state tests exercise unknown required bits. Hardware cannot reliably detect floating or metastable inputs.
+All binary pin combinations are defined. Selecting an empty slot keeps EN and REFCLK low, gates closed, resets asserted and pad drivers off. Four-state simulation also checks isolation for unknown required bits. Hardware cannot reliably detect floating or metastable inputs. The [manager](control-plane.md) rejects empty slots and invalid multiplier tuples and preserves the live state.
 
 ## Startup and clock loss
 
@@ -61,7 +63,7 @@ make ecc-audit ECC_RUN=user-200
 
 `REFERENCE_PLL=1` requires slot 0 and configures reference firmware, the SoC package and [reference simulation](../../reference/docs/verilator.en.md) for 100 MHz. The default is 50 MHz. Dedicated pins or the management CPU select the actual mode. Only these two reference firmware configurations are tested. Adapt firmware and peripherals for other rates. `make reference-test` and `make reference-test REFERENCE_PLL=1` cover boot, UART, GPIO and PSRAM.
 
-`make user-pll-test` sweeps all 8192 hardwired clock words through process pads for decode, measures all 13 tuples across seven frequencies, exercises UART takeover of a user slot at 400 MHz and hardware fallback to 50 MHz, and checks reset sequencing, pad ownership, invalid inputs and clock loss. `make kit-test` exercises one template export at multiple rates and in repeated slots. `make pll-test` adds the controller, high and low stalls, restart, interrupted startup and reference XIP. Full regression always runs PLL tests.
+`make pll-preset-test` checks the standalone preset decoder. `make user-pll-test` sweeps 512 combinations of slot and PLL input pins through process pads and checks all 8192 raw PLL fields at the decoder. It measures the seven board presets and all 13 multiplier tuples via accelerated UART (16 board cycles per bit). It also checks UART takeover at 400 MHz and fallback to 50 MHz at the default 115200 baud, reset sequencing, pad ownership and clock loss. `make kit-test` exercises one template export at multiple rates and in repeated slots. `make pll-test` adds the controller, high and low stalls, restart, interrupted startup and reference XIP. Full regression always runs PLL tests.
 
 ## Backend scope
 

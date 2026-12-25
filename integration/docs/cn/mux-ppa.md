@@ -2,7 +2,7 @@
 
 [English](../en/mux-ppa.md)
 
-`DesignIoMux` 从 32 个槽位选择 94 位数据和 94 位输出使能。FrameTop 传入常量 `DESIGN_PRESENT` 掩码。占用不超过四个槽位时使用独热预译码，其余配置按槽比较。路径保持组合逻辑。
+`DesignIoMux` 从 32 个槽位选择 109 位数据和 109 位输出使能。FrameTop 传入常量 `DESIGN_PRESENT` 掩码。占用不超过四个槽位时使用独热预译码，其余配置按槽比较。路径保持组合逻辑。
 
 按 [ECC 后端说明](ecc.md) 配置环境。每个样例、每个角各建一个 ECC `syn_sta` 工程。所有工程均以 `ecc check`、`ecc run` 和 `ecc status` 执行，选择同一组工艺条件下的 9T SVT、LVT、HVT 库独立映射和时序分析。跨角比较时要考虑网表可能不同。
 

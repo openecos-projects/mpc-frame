@@ -2,7 +2,7 @@
 
 [中文说明](../cn/mux-ppa.md)
 
-`DesignIoMux` selects 94 data and 94 output-enable bits from 32 slots. FrameTop passes a constant `DESIGN_PRESENT` mask. Up to four occupied slots use one-hot predecode. Larger assemblies use per-slot comparisons. The paths are combinational.
+`DesignIoMux` selects 109 data and 109 output-enable bits from 32 slots. FrameTop passes a constant `DESIGN_PRESENT` mask. Up to four occupied slots use one-hot predecode. Larger assemblies use per-slot comparisons. The paths are combinational.
 
 Prepare the [ECC environment](ecc.md). Each case and corner gets a separate ECC `syn_sta` project using `ecc check`, `ecc run` and `ecc status`. ECC independently maps and times each case with 9T SVT, LVT and HVT libraries for the chosen operating condition. Netlists can differ between corners.
 

@@ -11,7 +11,7 @@ This document defines the synthesizable control contract for `FrameTop`.
 - `reset` is active high and must be asserted and released synchronously to `clock`.
 - Each reset assertion starts a new design selection cycle.
 - `reset` must remain asserted for at least 20 rising clock edges.
-- Keep `slot_sel[4:0]` and the [13 dedicated PLL inputs](pll.md) stable across at least the last two rising edges in reset. All [94 user pads](io-map.md) are independent of configuration.
+- Keep `slot_sel[4:0]` and the [4 dedicated PLL inputs](pll.md) stable across at least the last two rising edges in reset. All [109 user pads](io-map.md) are independent of configuration.
 - Hardwired settings freeze during operation. [Management](control-plane.md) takeover, STOP and masking isolate the slots and allow 24 board clocks before the next run or stop state.
 
 ## Selection sequence

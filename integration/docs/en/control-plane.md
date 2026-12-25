@@ -2,7 +2,7 @@
 
 [中文说明](../cn/control-plane.md) · [Board pins](io-map.md) · [Shared PLL](pll.md)
 
-[FrameTop](../../rtl/FrameTop.sv) contains a private NPC with read-only firmware. The controller uses the ungated 50 MHz board clock and dedicated `mgmt_rx` and `mgmt_tx` pins. Its address space, serial link and firmware are independent of slot 0. It consumes no design slot. A user macro connects to `clock`, `reset` and three 94-bit IO buses. The default assembly contains only the reference SoC in slot 0 and no user macros.
+[FrameTop](../../rtl/FrameTop.sv) contains a private NPC with read-only firmware. The controller uses the ungated 50 MHz board clock and dedicated `mgmt_rx` and `mgmt_tx` pins. Its address space, serial link and firmware are independent of slot 0. It consumes no design slot. A user macro connects to `clock`, `reset` and three 109-bit IO buses. The default assembly contains only the reference SoC in slot 0 and no user macros.
 
 ## Startup and priority
 
@@ -14,7 +14,7 @@
 | Valid APPLY | Give the controller priority. Commit all PLL and slot fields together. Stop before applying again |
 | STOP | Keep management ownership. Stop clocks, assert resets and isolate all slots until a commit or hardware override |
 
-The priority follows [digital-soc's selection policy](https://github.com/XHTimmo/digital-soc). The frame defines its own UART protocol and needs no EEPROM. Keep the board clock running and follow the [reset sequence](design-control.md). To keep all slots idle until the first command, wire an empty slot or an invalid multiplication setting. Drive all inputs to defined levels.
+The priority follows [digital-soc's selection policy](https://github.com/XHTimmo/digital-soc). The frame defines its own UART protocol and needs no EEPROM. Keep the board clock running and follow the [reset sequence](design-control.md). To keep all slots idle until the first command, reserve and select an empty slot. All 16 binary PLL pin combinations are valid. Drive all inputs to defined levels.
 
 **Fault recovery** Quiesce external devices and avoid conflicting IO drivers. Set the hardwired fields before holding `mgmt_en` low. Keep the fields stable for at least two board cycles before masking and 30 cycles after. Hardware synchronizes the mask, isolates the design, captures the pin configuration and starts it independently of firmware or UART responses. Alternatively assert board reset with management disabled. Enabling again boots fresh ROM state. Allow for PLL startup in BP or multiplier mode. Switching resets slot state.
 
@@ -39,7 +39,7 @@ Choose `direct` (50 MHz), `bp` (25 MHz), a MHz value from `100`, `150`, `200`, `
 
 The UART uses 115200 8N1, idle high, least significant bit first within each byte and 434 board clocks per bit. Request and reply are six bytes each. Send header `A5` for a request or `5A` for a reply, followed by a big-endian 32-bit word and CRC-8 over the preceding five bytes. Use polynomial `0x07`, initial value zero, no reflection and no final XOR. Bad stops, invalid CRC and an idle gap of at least 32 bit times (13,888 clocks) from the end of the full stop bit to the next start bit discard the partial request. Allow only one outstanding transaction.
 
-The 20-bit profile is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], 2'b00, slot_sel[4:0]}`. Slot IDs are 0–31. Bits 6 and 5 must be zero. If either is set, STAGE returns `0x10000001` and preserves the shadow register. Slot 0 at 100 MHz uses `0x88180`.
+UART accepts the full PLL fields independently of `pll_cfg`. The 20-bit profile is `{pll_en, pll_bp, pll_n[7:0], pll_select, pll_od[1:0], 2'b00, slot_sel[4:0]}`. Slot IDs are 0–31. Bits 6 and 5 must be zero. If either is set, STAGE returns `0x10000001` and preserves the shadow register. Slot 0 at 100 MHz uses `0x88180`.
 
 | Command | Action and response |
 | --- | --- |

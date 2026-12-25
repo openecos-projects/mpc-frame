@@ -6,7 +6,7 @@ Every assembly contains one [shared PLL](pll.md). `PLL_TIMING=32,0,3` is the def
 
 The default [assembly](../../assembly.json) uses the slot 0 reference SoC with its clock gate, CDG pads and external memory interfaces. ECC reads the synthesis sources and process port declarations in the [CX55 handoff](tapeout.md). Simulation models and accelerated memory are excluded. RTL slots can synthesize with the frame. The runner rejects signal-only hard macros because their LEF, Liberty and GDS views are unbound.
 
-After DRC, `make management-audit ECC_RUN=chip-drc` verifies 117 signal pads, port directions, wiring, slot clock gates, PLL and tool and source digests. The default assembly has only the reference SoC in slot 0.
+After DRC, `make management-audit ECC_RUN=chip-drc` verifies 123 signal pads, port directions, wiring, slot clock gates, PLL and tool and source digests. The default assembly has only the reference SoC in slot 0.
 
 After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test checks isolation of empty slots and verifies the clock period and first flash read in four slot 0 configurations. The BP pin selects 25 MHz while the manager is enabled and idle. Setting the dedicated pins to `20,1,2` selects 250 MHz. UART takeover selects 100 MHz and the hardware mask restores 50 MHz. These are functional simulations. Operating frequencies require separate timing verification.
 

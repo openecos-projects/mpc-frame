@@ -4,11 +4,11 @@
 
 用户通过 [User Kit](https://github.com/openecos-projects/mpc-user-kit) 提交完整的 RTL tar 包。框架与用户宏分别进行后端实现。集成方负责统一命名、管理各宏的物理和时序视图，并完成版图合并。这里处理 RTL、信号网表和测试，导出的逻辑交付包不包含用户宏的 GDS、LEF 或 Liberty。
 
-宏边界采用 [`mpc94-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[93:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
+宏边界采用 [`mpc109-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[108:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
 
 导入格式 3 的 RTL 包时，框架从 `source/macro.json` 读取 RTL 源文件、头文件路径和编译宏，按 `SYNTHESIS=1` 重新展开并与 `rtl/design.sv` 比较。结果不一致时，请在 Kit 中确认综合分支并重新测试、导出。仅提供信号网表时无需 RTL 快照。
 
-随包测试必须至少一次在复位有效时让全部 94 位 `dut.io_oe` 为零，并在所有检查通过后调用 `$finish`。复位期间使能任何输出、未覆盖复位或事件队列提前耗尽都会导致复测失败。RTL 和返回网表共用该检查。
+随包测试必须至少一次在复位有效时让全部 109 位 `dut.io_oe` 为零，并在所有检查通过后调用 `$finish`。复位期间使能任何输出、未覆盖复位或事件队列提前耗尽都会导致复测失败。RTL 和返回网表共用该检查。
 
 测试顶层须声明 `bit test_passed;`，最后一项检查通过后置 1，再调用 `$finish;`。用户 RTL 和返回网表不得调用 `$finish`、`$finish_and_return`、`$stop` 或 `$exit`。格式 3 归档的测试台会在不继承 `rtl.defines.SYNTHESIS` 的条件下重新展开，与随包测试逐项比对。若缺少完成标志或测试内容不符，请用固定版本的 Kit 重新测试并导出。
 

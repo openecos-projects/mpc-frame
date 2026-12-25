@@ -4,11 +4,11 @@
 
 Users submit the full RTL tar archive from the [User Kit](https://github.com/openecos-projects/mpc-user-kit). The integration team implements the frame and macros separately, coordinates names and merges layouts. Logical handoff covers RTL, signal netlists and validation records. User macro GDS, LEF and Liberty views stay with the backend team.
 
-The macro contract is [`mpc94-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[93:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make export` in the Kit before producing the netlist.
+The macro contract is [`mpc109-v1`](io-map.md). Declare `io_in`, `io_out` and `io_oe` as `[108:0]` in RTL, benches and signal netlists. Tie unused output and enable bits low and size `test_io_oe` accordingly. Run `make export` in the Kit before producing the netlist.
 
 For a format 3 RTL submission, the frame reads RTL sources, include paths and defines from `source/macro.json`. It expands the snapshot with `SYNTHESIS=1` and compares it against `rtl/design.sv`. If they differ, select the synthesis branch in the Kit, retest and export again. A standalone signal netlist needs no RTL snapshot.
 
-Each supplied test must exercise reset, keep all 94 bits of `dut.io_oe` low throughout reset and call `$finish` after the last successful check. Enabling an output during reset, omitting reset coverage or running out of events before completion fails the test for both RTL and returned netlists.
+Each supplied test must exercise reset, keep all 109 bits of `dut.io_oe` low throughout reset and call `$finish` after the last successful check. Enabling an output during reset, omitting reset coverage or running out of events before completion fails the test for both RTL and returned netlists.
 
 Declare `bit test_passed;` in the test top and set it to 1 after the last check, before `$finish;`. Macro RTL and returned netlists must not call `$finish`, `$finish_and_return`, `$stop` or `$exit`. The frame rebuilds format 3 tests without inheriting `rtl.defines.SYNTHESIS` and compares each expanded test with its archived copy. If the completion flag is missing or the tests differ, retest and export with the pinned Kit.
 

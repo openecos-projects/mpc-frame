@@ -16,7 +16,7 @@ make tapeout-export
 
 After [configuring ECC and ICsprout55](integration/docs/en/ecc.md), run `make ecc-drc ECC_RUN=chip-drc` for synthesis through built-in DRC on the filled DEF. Find the result and layout paths in `build/ecc/chip-drc/drc-summary.json`.
 
-The SoC uses one [shared PLL](integration/docs/en/pll.md). `make setup` verifies the models. Users connect a single `clock`. The board uses [18 dedicated configuration pins](integration/docs/en/io-map.md) for slot selection, direct 50 MHz, BP 25 MHz or seven PLL frequencies from 100 to 400 MHz in 50 MHz steps. `mgmt_en=1` lets the [UART management CPU](integration/docs/en/control-plane.md) take priority. Drive it low for hardware fallback. The 117 signal pins include 94 dedicated user IOs. `REFERENCE_PLL=1` sets 100 MHz for reference firmware and simulation.
+The SoC uses one [shared PLL](integration/docs/en/pll.md). `make setup` verifies the models. Users connect a single `clock`. The board uses [9 dedicated configuration pins](integration/docs/en/io-map.md). `slot_sel[4:0]` selects the slot. `pll_en` and `pll_cfg[2:0]` select direct 50 MHz, BP 25 MHz or seven PLL frequencies from 100 to 400 MHz in 50 MHz steps. `mgmt_en=1` lets the [UART management CPU](integration/docs/en/control-plane.md) take priority. Drive it low for hardware fallback. The 123 signal pins include 109 dedicated user IOs. `REFERENCE_PLL=1` sets 100 MHz for reference firmware and simulation.
 
 Run `make integrate` to inspect the upstream model at `build/assembly/pll/verilog/PLL_TOP.behavioral.v`. The [simulation adapter](integration/rtl/FramePllSim.sv) powers the model only in simulation. All six chip PLL supply pins remain open for power integration.
 

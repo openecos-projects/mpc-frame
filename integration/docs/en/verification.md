@@ -16,8 +16,8 @@ Users submit the complete RTL archive with the template top `MacroTop`. The inte
 | Interface port isolation, failed-input rollback, and output protection | manifest-test, macro-e2e-test |
 | Clock/reset/IO and reference boot/UART/GPIO/PSRAM | regression |
 | Reference-only slot 0, UART takeover, pin fallback and first XIP command after synthesis | reference-test, technology-test, mapped-reference-test |
-| [94-bit IO](io-map.md), dedicated slot and PLL inputs, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
-| [Shared PLL, dedicated clock pins, IO ownership, clock modes and clock loss](pll.md) | user-pll-test, pll-test, kit-test, regression |
+| [109-bit IO](io-map.md), dedicated slot and PLL inputs, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
+| [Shared PLL, dedicated clock pins, IO ownership, clock modes and clock loss](pll.md) | pll-preset-test, user-pll-test, pll-test, kit-test, regression |
 | [UART management, priority, watchdog, hardware mask and host protocol](control-plane.md) | management-rom-check, management-test, technology-test |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
 | [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-audit, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
