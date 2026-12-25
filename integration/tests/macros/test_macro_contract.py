@@ -51,6 +51,21 @@ class MacroContractTest(unittest.TestCase):
         return integrate.assembly(private, plan, available)[1][0]['artifact']
 
 
+    def test_reject_divergent_synthesis_branch_in_imported_snapshot(self):
+        package = export_rtl(self.user, *prepare(self.user))
+        directory = self.root / "external"
+        meta = unpack(package, directory)
+        # Reproduce a legacy producer that froze the default branch only.
+        header = directory / "source/rtl/config.svh"
+        header.write_text("`ifdef SYNTHESIS\n`define VALUE 8'd12\n`else\n"
+                          + header.read_text() + "`endif\n")
+        del meta["content_sha256"]
+        seal(directory, meta)
+        external = self.root / "external.tar"
+        archive(directory, external)
+        with self.assertRaisesRegex(MacroError, "SYNTHESIS=1 changes"):
+            self.resolve_export(self.root / "private", external, {})
+
     def test_misbound_test_from_external_export_is_rejected(self):
         path = self.user / 'rtl/design.sv'
         design = path.read_text()

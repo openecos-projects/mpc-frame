@@ -17,7 +17,7 @@ VERILATOR_PROCASSINIT_FLAG = $(shell \
 	rm -f $$tmp)
 # A sibling clone can supply the exact release commit before it is on GitHub.
 # Read the pinned commit, including when the sibling is a shallow clone.
-KIT_COMMIT := 24122e23162625cd728b4ca6db2c16dde9380c55
+KIT_COMMIT := e0e3927c1bcd74b409d2eac31b34bc63dcbf0480
 KIT_CHECKOUT := $(abspath $(FRAME_ROOT)/../mpc-user-kit)
 KIT_REPO ?= $(if $(shell git -C "$(KIT_CHECKOUT)" cat-file -e "$(KIT_COMMIT)^{commit}" 2>/dev/null && echo yes),file://$(KIT_CHECKOUT),https://github.com/openecos-projects/mpc-user-kit.git)
 MACRO_TOOLS ?= git+$(KIT_REPO)@$(KIT_COMMIT)

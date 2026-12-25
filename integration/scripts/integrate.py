@@ -19,6 +19,7 @@ from frame_io import IO_WIDTH, SLOT_COUNT, occupancy
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
+from mpc_macro import svtools
 from mpc_macro.svtools import check_test_dut, declarations, emit, interface, netlist_text, parse_text
 from mpc_macro.simulation import io_lint_args, run, simulate
 from ics55 import model_text
@@ -37,6 +38,8 @@ def libraries(root: Path, config: Path) -> LibrarySet:
     if INTERFACE != "mpc94-v1" or ARTIFACT_FORMAT != 3:
         raise MacroError(f"installed User Kit provides {INTERFACE} format {ARTIFACT_FORMAT}, "
                          "expected mpc94-v1 format 3. Run make setup to install the pinned Kit.")
+    if not hasattr(svtools, "check_synthesis_view"):
+        raise MacroError("installed User Kit lacks synthesis-view validation. Run make setup.")
     raw = read_json(config)
     fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
     if not isinstance(raw["libraries"], list):
@@ -104,6 +107,14 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
             metadata = unpack(child(source_root, entry["rtl_export"]), export)
             if metadata["kind"] != "rtl-export":
                 raise MacroError("rtl_export must reference a User Kit RTL export")
+            if metadata["format"] == 3:
+                # Recheck the archived sources before dropping the editable
+                # snapshot. This also catches submissions made by older tools.
+                snapshot = child(export, "source", directory=True)
+                manifest = read_json(child(snapshot, "macro.json"))
+                group = source_group(snapshot, manifest.get("rtl"), "source RTL")
+                rtl = child(export, metadata["views"]["rtl"]).read_text(encoding="utf-8")
+                svtools.check_synthesis_view(snapshot, group, rtl)
             for key in ("uid", "cell"):
                 if key in entry and entry[key] != metadata[key]:
                     raise MacroError(f"assembly {key} does not match the RTL export")

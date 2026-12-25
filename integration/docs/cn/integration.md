@@ -6,6 +6,10 @@
 
 宏边界采用 [`mpc94-v1`](io-map.md)。RTL、测试台和信号网表的 `io_in`、`io_out`、`io_oe` 均为 `[93:0]`。未使用的输出与使能位补零，测试台同步扩展 `test_io_oe`。生成网表和导出包前先运行 Kit 的 `make export`。
 
+导入格式 3 的 RTL 包时，框架从 `source/macro.json` 读取 RTL 源文件、头文件路径和编译宏，按 `SYNTHESIS=1` 重新展开并与 `rtl/design.sv` 比较。结果不一致时，请在 Kit 中确认综合分支并重新测试、导出。仅提供信号网表时无需 RTL 快照。
+
+随包测试必须至少一次在复位有效时让全部 94 位 `dut.io_oe` 为零，并在所有检查通过后调用 `$finish`。复位期间使能任何输出、未覆盖复位或事件队列提前耗尽都会导致复测失败。RTL 和返回网表共用该检查。
+
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
 ```json

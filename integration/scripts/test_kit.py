@@ -26,6 +26,44 @@ def expect_feedback(command, failure, bit, lock):
         raise AssertionError(f'feedback on bit {bit} escaped lint, see {failure}')
 
 
+def check_boundary_rejections(work, log, kit, make, output):
+    """Replay faulty third-party benches without using the Kit CLI gate."""
+    tb = kit / 'tests/MacroTb.sv'
+    rtl = kit / 'rtl/MacroTop.sv'
+    bench, design = tb.read_text(), rtl.read_text()
+    plan = work / 'incomplete.json'
+    lock = output / 'assembly.lock.json'
+    previous = lock.read_bytes()
+    handoff = work / 'invalid-handoff'
+    # API packaging lets us simulate a package produced without running tests.
+    for name, source, test, reason in [
+        ('early', design, bench.replace('always #10 clock = ~clock;', 'initial #10 clock = 1;')
+         .replace('  initial begin #1000; $fatal(1, "test timed out"); end', ''),
+         'ended without $finish'),
+        ('reset', design.replace("94'b0 : 94'b11", "(94'b1 << 93) : 94'b11"),
+         bench.replace('io_oe !== 0', 'io_oe[1:0] !== 0'), 'macro IO enabled during reset'),
+    ]:
+        rtl.write_text(source)
+        tb.write_text(test)
+        package = export_rtl(kit, *prepare(kit))
+        write_json(plan, {'reference': False, 'macros': [
+            {'slot': 31, 'rtl_export': package.relative_to(work).as_posix()}]})
+        action = 'integrate' if name == 'early' else 'tapeout-export'
+        failure = log / f'expected-{name}.log'
+        try:
+            run([*make, action, 'REFERENCE_PLL=0', f'ASSEMBLY={plan}',
+                 f'ASSEMBLY_OUTPUT={output}', f'TAPEOUT_OUTPUT={handoff}'],
+                pll.ROOT, failure, 240)
+        except MacroError:
+            if reason not in failure.read_text():
+                raise
+        else:
+            raise AssertionError(f'{action} accepted invalid {name} test')
+        assert not handoff.exists() and lock.read_bytes() == previous
+    rtl.write_text(design)
+    tb.write_text(bench)
+
+
 def check_netlist_io(work, log, make, package, uid):
     """Check returned signal netlists against the public template's IO contract."""
     netlist = work / 'mapped.v'
@@ -129,6 +167,7 @@ def main():
                           reference=reference, ref_pll=ref_pll)
 
         check_netlist_io(work, log, make, package, read_json(kit / 'macro.json')['uid'])
+        check_boundary_rejections(work, log, kit, make, out)
 
         # Test the lint path independently of the functional smoke bench.
         rtl = kit / 'rtl/MacroTop.sv'
