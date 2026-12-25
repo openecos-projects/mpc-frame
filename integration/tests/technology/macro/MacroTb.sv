@@ -1,5 +1,6 @@
 module MacroTb;
   timeunit 1ns; timeprecision 1ps;
+  bit test_passed;
   logic clock, reset;
   logic [93:0] io_in;
   wire [93:0] io_out, io_oe;
@@ -31,6 +32,7 @@ module MacroTb;
     reset = 1;
     #1;
     if (io_out !== 0 || io_oe !== 0) $fatal(1, "async reset");
+    test_passed = 1;
     $finish;
   end
 endmodule

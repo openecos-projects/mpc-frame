@@ -10,6 +10,10 @@
 
 随包测试必须至少一次在复位有效时让全部 94 位 `dut.io_oe` 为零，并在所有检查通过后调用 `$finish`。复位期间使能任何输出、未覆盖复位或事件队列提前耗尽都会导致复测失败。RTL 和返回网表共用该检查。
 
+测试顶层须声明 `bit test_passed;`，最后一项检查通过后置 1，再调用 `$finish;`。用户 RTL 和返回网表不得调用 `$finish`、`$finish_and_return`、`$stop` 或 `$exit`。格式 3 归档的测试台会在不继承 `rtl.defines.SYNTHESIS` 的条件下重新展开，与随包测试逐项比对。若缺少完成标志或测试内容不符，请用固定版本的 Kit 重新测试并导出。
+
+返回网表也会比对 `SYNTHESIS=1` 下的展开结果。若存在分歧，请核对信号网表，并在该槽位的 `netlist` 对象内设置 `"defines": {"SYNTHESIS": 1}`，保持与用户侧网表检查一致。
+
 日常只维护一份 `integration/assembly.json`，将网表路径、可选 RTL 导出和槽位写在一起。示例见 `integration/assembly.example.json`：
 
 ```json

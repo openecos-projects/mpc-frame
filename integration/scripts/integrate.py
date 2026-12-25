@@ -19,7 +19,7 @@ from frame_io import IO_WIDTH, SLOT_COUNT, occupancy
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
 from mpc_macro.macro_package import seal, unpack, verify
-from mpc_macro import svtools
+from mpc_macro import macro_contract, svtools
 from mpc_macro.svtools import check_test_dut, declarations, emit, interface, netlist_text, parse_text
 from mpc_macro.simulation import io_lint_args, run, simulate
 from ics55 import model_text
@@ -38,8 +38,8 @@ def libraries(root: Path, config: Path) -> LibrarySet:
     if INTERFACE != "mpc94-v1" or ARTIFACT_FORMAT != 3:
         raise MacroError(f"installed User Kit provides {INTERFACE} format {ARTIFACT_FORMAT}, "
                          "expected mpc94-v1 format 3. Run make setup to install the pinned Kit.")
-    if not hasattr(svtools, "check_synthesis_view"):
-        raise MacroError("installed User Kit lacks synthesis-view validation. Run make setup.")
+    if not hasattr(svtools, "test_group") or not hasattr(macro_contract, "validate_tests"):
+        raise MacroError("installed User Kit lacks boundary and view validation. Run make setup.")
     raw = read_json(config)
     fields(raw, {"libraries", "default_dependencies"}, {"libraries"}, "libraries")
     if not isinstance(raw["libraries"], list):
@@ -115,6 +115,17 @@ def stage_macro(source_root: Path, entry: dict, staging: Path, available: dict) 
                 group = source_group(snapshot, manifest.get("rtl"), "source RTL")
                 rtl = child(export, metadata["views"]["rtl"]).read_text(encoding="utf-8")
                 svtools.check_synthesis_view(snapshot, group, rtl)
+                # A previous preprocessing pass may have removed guarded assertions.
+                # Rebuild the tests without SYNTHESIS using only the source snapshot.
+                macro_contract.validate_tests(snapshot, manifest.get("tests"))
+                rebuilt = svtools.normalized_tests(snapshot, {**manifest, "rtl": group},
+                                                   list(declarations(parse_text(rtl))))
+                supplied = [{"name": test["name"], "top": test["top"],
+                             "text": child(export, test["source"]).read_text(encoding="utf-8")}
+                            for test in metadata["tests"]]
+                if supplied != rebuilt:
+                    raise MacroError("boundary tests differ from source snapshot without SYNTHESIS. "
+                                     "Run make export with the pinned User Kit.")
             for key in ("uid", "cell"):
                 if key in entry and entry[key] != metadata[key]:
                     raise MacroError(f"assembly {key} does not match the RTL export")

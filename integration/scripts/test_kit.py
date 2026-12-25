@@ -40,6 +40,8 @@ def check_boundary_rejections(work, log, kit, make, output):
         ('early', design, bench.replace('always #10 clock = ~clock;', 'initial #10 clock = 1;')
          .replace('  initial begin #1000; $fatal(1, "test timed out"); end', ''),
          'ended without $finish'),
+        ('incomplete', design, bench.replace('    test_io_out[2] = 1;', '    $finish;'),
+         'boundary test ended before test_passed'),
         ('reset', design.replace("94'b0 : 94'b11", "(94'b1 << 93) : 94'b11"),
          bench.replace('io_oe !== 0', 'io_oe[1:0] !== 0'), 'macro IO enabled during reset'),
     ]:

@@ -66,6 +66,36 @@ class MacroContractTest(unittest.TestCase):
         with self.assertRaisesRegex(MacroError, "SYNTHESIS=1 changes"):
             self.resolve_export(self.root / "private", external, {})
 
+    def test_omitted_synthesis_guarded_check_is_rejected(self):
+        path = self.user / 'macro.json'
+        config = read_json(path)
+        config['rtl']['defines'] = {'SYNTHESIS': 1}
+        write_json(path, config)
+        package = export_rtl(self.user, *prepare(self.user))
+        directory = self.root / 'external'
+        meta = unpack(package, directory)
+        tb = directory / 'source/tests/tb.sv'
+        tb.write_text(tb.read_text().replace('    reset = 0;',
+            '`ifndef SYNTHESIS\n    if (io_oe !== 0) $fatal(1, "OE");\n`endif\n    reset = 0;'))
+        del meta['content_sha256']
+        seal(directory, meta)
+        external = self.root / 'external.tar'
+        archive(directory, external)
+        with self.assertRaisesRegex(MacroError, 'boundary tests differ from source snapshot'):
+            self.resolve_export(self.root / 'private', external, {})
+
+    def test_bare_netlist_must_not_terminate_simulation_or_hide_a_branch(self):
+        source = self.user / 'rtl/design.sv'
+        good = source.read_text()
+        entry = {'slot': 31, 'netlist': 'rtl/design.sv', 'cell': 'MacroTop', 'uid': 'b' * 32}
+        for idx, (extra, reason) in enumerate([
+            ('module Idle; initial #2 $finish; endmodule', 'not allowed in macro RTL'),
+            ('`ifdef SYNTHESIS\nmodule OnlyInSynth; endmodule\n`endif', 'netlist.defines.SYNTHESIS')
+        ]):
+            source.write_text(good + extra + '\n')
+            with self.subTest(reason=reason), self.assertRaisesRegex(MacroError, reason):
+                integrate.stage_macro(self.user, entry, self.root / str(idx), {})
+
     def test_misbound_test_from_external_export_is_rejected(self):
         path = self.user / 'rtl/design.sv'
         design = path.read_text()
@@ -74,7 +104,8 @@ class MacroContractTest(unittest.TestCase):
         directory = self.root / 'external'
         meta = unpack(package, directory)
         tb = directory / meta['tests'][0]['source']
-        tb.write_text(tb.read_text().replace('MacroTop dut', 'OldTop dut'))
+        for test in (tb, directory / 'source/tests/tb.sv'):
+            test.write_text(test.read_text().replace('MacroTop dut', 'OldTop dut'))
         # Model an internally consistent export from a producer without the DUT check.
         del meta['content_sha256']
         seal(directory, meta)

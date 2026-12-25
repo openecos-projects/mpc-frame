@@ -10,6 +10,10 @@ For a format 3 RTL submission, the frame reads RTL sources, include paths and de
 
 Each supplied test must exercise reset, keep all 94 bits of `dut.io_oe` low throughout reset and call `$finish` after the last successful check. Enabling an output during reset, omitting reset coverage or running out of events before completion fails the test for both RTL and returned netlists.
 
+Declare `bit test_passed;` in the test top and set it to 1 after the last check, before `$finish;`. Macro RTL and returned netlists must not call `$finish`, `$finish_and_return`, `$stop` or `$exit`. The frame rebuilds format 3 tests without inheriting `rtl.defines.SYNTHESIS` and compares each expanded test with its archived copy. If the completion flag is missing or the tests differ, retest and export with the pinned Kit.
+
+The frame also compares the netlist against its expansion with `SYNTHESIS=1`. If they differ, verify the intended signal netlist and set `"defines": {"SYNTHESIS": 1}` in the slot’s `netlist` object to match the user’s netlist check.
+
 Maintain one `integration/assembly.json` with netlist paths, optional RTL exports, and slots. See `integration/assembly.example.json`:
 
 ```json

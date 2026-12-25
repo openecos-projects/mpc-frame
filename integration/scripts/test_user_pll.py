@@ -31,6 +31,7 @@ endmodule
 """)
     (user / 'tb.sv').write_text(f"""module PulseTb;
   timeunit 1ns; timeprecision 1ps;
+  bit test_passed;
   logic clock, reset = 1;
   logic [93:0] test_io_oe = 94'hfffffff4, io_in = 94'hfffffff4;
   wire [93:0] io_out, io_oe;
@@ -43,6 +44,7 @@ endmodule
     reset = 0;
     @(negedge clock);
     if (io_out !== {{41'h1ffffffffff, 51'b0, 2'b11}} || io_oe !== io_out) $fatal(1, "pulse");
+    test_passed = 1;
     $finish;
   end
 endmodule
