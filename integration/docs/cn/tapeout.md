@@ -4,6 +4,8 @@
 
 交付包包含[共享 PLL](pll.md) 的原始行为模型、显式黑盒、LEF、Liberty、约束和来源记录。`tapeout.lock.json` 的 `pll.timing` 记录约束目标，`reference_hz` 记录参考固件频率。
 
+[管理核 ROM](control-plane.md)由 `management/control.romcode` 指定内容。`simulation.f` 使用内嵌镜像的 `models/FrameRomModel.sv`，`synthesis.f` 只引入 `checks/FrameRomBlackbox.sv` 作为 ROM 定义。`tapeout.lock.json` 的 `management.rom` 标明宏名、实例、配置和镜像 SHA-256。物理实现按 [ECC 说明](ecc.md)另行绑定内容匹配的编译器视图。用户提交仍禁止外部初始化文件。
+
 交付目录中的 `pll/verilog/PLL_TOP.behavioral.v` 和 `rtl/FramePllSim.sv` 仅进入 `simulation.f`。清单中的 `pll.simulation_model` 给出模型路径，`pll.multiply_mhz` 列出七档，`pll.supplies=unconnected` 表示六个供电端等待统一连接。
 
 `tapeout.lock.json` 的 `interface` 为 `mpc109-v1`。`management` 记录 CPU 来源摘要、专用配置引脚、UART 波特率和命令宽度。`io_pad_by_bit[n]` 记录用户位 `n` 对应的[物理引脚](io-map.md)。`management/` 随附固件源码、[上位机工具](control-plane.md)和许可文件。

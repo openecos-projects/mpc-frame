@@ -4,6 +4,8 @@
 
 Every handoff includes the [shared PLL](pll.md) model, explicit blackbox, LEF, Liberty, constraints and provenance. The lock records the target in `pll.timing` and reference firmware frequency in `reference_hz`.
 
+The [management ROM](control-plane.md) uses `management/control.romcode`. The portable `models/FrameRomModel.sv` in `simulation.f` embeds this image. The ROM definition in `synthesis.f` is `checks/FrameRomBlackbox.sv`. The `management.rom` entry of `tapeout.lock.json` identifies the cell, instance, configuration and firmware SHA-256. Link matching compiler views separately for [ECC implementation](ecc.md). User submissions must remain free of external initialization files.
+
 Only `simulation.f` loads `pll/verilog/PLL_TOP.behavioral.v` and `rtl/FramePllSim.sv`. In the lock, `pll.simulation_model` names the model, `pll.multiply_mhz` lists seven frequencies and `pll.supplies=unconnected` reserves six supply pins for integration.
 
 In `tapeout.lock.json`, `interface` is `mpc109-v1` and `management` records CPU provenance, configuration pins, UART rate and word size. `io_pad_by_bit[n]` identifies the [physical pad](io-map.md) for each user bit. The management/ directory contains firmware source, the [host tool](control-plane.md) and licensing information.

@@ -17,6 +17,19 @@
 3. 将 `ICS55_PDK_ROOT` 指向 [ICsprout55 主线提交 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33)。按 PDK 的发布清单补齐 9T SVT、LVT、HVT 的 BASIC NLDM 和 GDS，以及 CDG IO 和 PAD 的 GDS。运行前会检查[固定输入](../../backend/pdk.sha256)和发布文件摘要。工程的 `process/` 用符号链接提供 ECC 所需的 RC 文件路径，保留原 PDK 目录结构。
 4. 将本机路径保存在环境变量或忽略的 `.local/env.sh` 中。各命令在仓库根目录执行。
 
+## 管理核 ROM
+
+顶层在 `u_manager/u_rom` 实例化一个同步 ROM 硬宏。ECC 需要团队内部的编译器产物和可访问的共享文件系统。用 `ROM_COMPILER_URL` 指定服务根地址，省略 `/help`。下列命令会把 [control.romcode](../../management/control.romcode) 发送到此服务，按配置及固件内容生成或复用只读目录，将路径保存在 `.local/management-rom.path`。
+
+```sh
+make management-rom-setup
+make management-rom-compiler-test
+```
+
+已有产物时，可将 `ICS55_ROM_ROOT` 指向含 `generation.json` 的目录并直接执行第二条命令。该变量优先于本地路径文件。测试使用 RISC-V GNU binutils 校验固件，逐字检查便携模型、编译器精简模型和完整模型，并用完整模型运行管理核。完成综合后，`mapped-reference-test` 也从该次 ECC 快照加载完整模型和同一份镜像。
+
+宏为 `ics55_ecos_rom_256x32_m8_b1`，单 bank，列复用比 8，使用无环布局。ECC 在 `build/ecc/<ECC_RUN>/rom/` 保存已校验的 LEF、GDS、仿真及五角 Liberty 等输入，在 `inputs.json` 记录工具版本、固件摘要及各文件摘要。`MAX/WCL/TYP/MIN/ML` 依次使用 SS 125 °C、SS −40 °C、TT 25 °C、FF −40 °C、FF 125 °C。电压依次为 1.08、1.08、1.20、1.32、1.32 V。板钟固定为 50 MHz。重新生成宏时检查尺寸、[宏位置](../../backend/frame.toml)、电源接入和时序。工艺文件只用于授权环境，勿将编译器目录或 ECC 工程公开。
+
 ## 运行到 DRC
 
 槽 0 参考组装使用 50 MHz 板钟和 100 MHz PLL 输出约束。默认布局目标密度为 0.55，[合法化配置](../../backend/frame.toml)在标准单元一侧预留 3 个放置站点，为引脚布线留出空间。`ECC_PLACEMENT_DENSITY` 只改变目标密度。更换组装或物理参数后需重新检查布线和填充后版图。

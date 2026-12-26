@@ -19,6 +19,7 @@ Users submit the complete RTL archive with the template top `MacroTop`. The inte
 | [109-bit IO](io-map.md), dedicated slot and PLL inputs, frozen selection, feedback and contention | kit-test, user-pll-test, io-contention-test |
 | [Shared PLL, dedicated clock pins, IO ownership, clock modes and clock loss](pll.md) | pll-preset-test, user-pll-test, pll-test, kit-test, regression |
 | [UART management, priority, watchdog, hardware mask and host protocol](control-plane.md) | management-rom-check, management-test, technology-test |
+| [Management ROM](ecc.md) image, 256 synchronous reads, stalls, original compiler model and mapped netlist | management-rom-check, management-rom-test, management-core-test, management-rom-compiler-test, mapped-reference-test |
 | Four-state ICsprout55 pads, gates, mux, PSRAM decode and first XIP command | technology-test |
 | [FrameTop synthesis, implementation and quality checks](ecc.md) | ecc-check, ecc-synth, ecc-drc, ecc-audit, ecc-backend, ecc-status, ecc-resume, ecc-signoff |
 | [Five-corner selector evaluation](mux-ppa.md) | mux-ppa |

@@ -17,6 +17,19 @@ After synthesis, run `make mapped-reference-test ECC_RUN=chip-drc`. The test che
 3. Set `ICS55_PDK_ROOT` to [ICsprout55 mainline commit 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33). Install the BASIC NLDM and GDS releases for 9T SVT, LVT and HVT, and the CDG IO and PAD GDS files. The runner verifies [pinned inputs](../../backend/pdk.sha256) and release file hashes. Symlinks under each project's `process/` expose the RC files at ECC's expected paths and leave the PDK unchanged.
 4. Keep local paths in environment variables or the ignored `.local/env.sh`. Run the following commands at the repository root.
 
+## Management ROM
+
+The chip contains one synchronous hard ROM at `u_manager/u_rom`. ECC needs the team's compiler views on a mounted shared filesystem. Set `ROM_COMPILER_URL` to the compiler service base URL without `/help`. The following commands send [control.romcode](../../management/control.romcode) to that service, generate or reuse a read-only directory keyed by configuration and contents, and store its path in `.local/management-rom.path`.
+
+```sh
+make management-rom-setup
+make management-rom-compiler-test
+```
+
+To use existing views, point `ICS55_ROM_ROOT` to the directory containing `generation.json` and run the second command. This variable takes precedence over the saved path. The test checks the firmware with RISC-V GNU binutils, reads every word with the portable, compiler core and full compiler models, and runs the manager with the full model. After synthesis, `mapped-reference-test` uses the full model and firmware from the same ECC snapshot.
+
+The `ics55_ecos_rom_256x32_m8_b1` macro uses one bank, an 8:1 column mux and a ringless layout. ECC stages verified LEF, GDS, simulation and five-corner Liberty inputs under `build/ecc/<ECC_RUN>/rom/` and records tool versions and firmware and file hashes in `inputs.json`. `MAX/WCL/TYP/MIN/ML` use SS 125 °C, SS −40 °C, TT 25 °C, FF −40 °C and FF 125 °C at 1.08, 1.08, 1.20, 1.32 and 1.32 V respectively. The board clock stays at 50 MHz. Recheck dimensions, [macro placement](../../backend/frame.toml), supply access and timing after regeneration. Keep compiler directories and ECC projects within authorized environments.
+
 ## Run through DRC
 
 The slot 0 reference uses a 50 MHz board clock and a 100 MHz PLL output constraint. The default placement density is 0.55. The [legalization settings](../../backend/frame.toml) reserve three placement sites on one side of standard cells for pin access. `ECC_PLACEMENT_DENSITY` changes only the placement density. Check routing and the filled layout again after any change to the assembly or physical parameters.

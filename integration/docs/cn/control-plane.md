@@ -55,4 +55,8 @@ UART 直接配置 PLL 全部参数，不经过 `pll_cfg` 译码。配置字为 `
 
 [管理核](../../rtl/FrameManager.sv) 使用 1 KiB ROM，基址 `0x30000000`。私有寄存器基址为 `0x10000000`，偏移 0、4、8、12、16、20、24、28 依次为暂存、提交、活动值、状态、请求、应答、启动完成与停止。固件轮询内部状态位 0。独立的 [NPC 生成工具](../../scripts/management.py) 校验原始源码摘要并隔离命名空间。
 
+取指使用 `ics55_ecos_rom_256x32_m8_b1`，位于 `u_manager/u_rom`。宏在 50 MHz 板钟上升沿采样地址，`CEB` 低有效，`MARE` 和 `MAR` 固定为零。复位释放后一个板钟开放读请求。地址握手时读首字，四拍递增突发只在当前拍被接收后读下一字。反压时关闭片选并保持输出，复位丢弃未完成的响应。
+
+[固件镜像](../../management/control.romcode)按小端序组装 RV32I 指令，从地址 0 开始按字递增写入。每行 32 位，高位在左，空余地址填 `0x00000013`。`make management-rom-test` 在公开模型上逐字比对，检查禁用片选时的数据保持。`make management-core-test` 检查取指突发、反压、复位和固件行为。固件变化后必须重新[获取匹配的 ROM 宏](ecc.md)，相同的宏名可以对应不同内容。
+
 修改 [control.S](../../management/control.S) 后用 `python3 integration/management/build.py --update` 更新 ROM。用 RISC-V GNU binutils 执行 `make management-rom-check`。运行 `make management-test` 检查独立核、UART、故障屏蔽和 Python 主机。全速协议测试使用 434 拍，主机联调加速为 16 拍。`make technology-test` 在仅装载槽 0 的工艺模型交付包上验证 UART 命令和应答。实板信号完整性、封装、电气及全模式时序需另行验证。
