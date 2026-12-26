@@ -52,7 +52,6 @@ module FrameTop (
   logic [PAYLOAD_WIDTH-1:0] payload_oe;
   /* verilator lint_on UNOPTFLAT */
   logic [DESIGN_COUNT-1:0] design_selected;
-  logic [DESIGN_COUNT-1:0] design_clock_enable;
   logic [DESIGN_COUNT-1:0] design_reset;
   wire [DESIGN_COUNT-1:0] design_present;
   logic selection_valid;
@@ -60,8 +59,6 @@ module FrameTop (
   wire [DESIGN_COUNT-1:0][PAYLOAD_WIDTH-1:0] designs_io_out;
   wire [DESIGN_COUNT-1:0][PAYLOAD_WIDTH-1:0] designs_io_oe;
 
-  wire [DESIGN_COUNT-1:0] board_reset;
-  wire board_valid;
   wire [19:0] cpu_profile;
   wire [12:0] pll_config;
   wire [4:0] selected_slot;
@@ -85,15 +82,12 @@ module FrameTop (
     .claimed(claimed), .active(cpu_profile), .run_request(cpu_run)
   );
   FrameDesignControl #(
-    .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH),
-    .RESET_RELEASE_CYCLES(2)
+    .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH)
   ) u_design_control (
     .clock(frame_clock), .reset(isolate),
     .async_design_id(selected_slot),
     .design_present(design_present),
-    .design_id(design_id), .selection_valid(board_valid),
-    .design_selected(design_selected),
-    .design_clock_enable(design_clock_enable), .design_reset(board_reset)
+    .design_id(design_id), .design_selected(design_selected)
   );
 
   // The assembly provides a constant occupancy mask as well as the instances.
@@ -106,7 +100,7 @@ module FrameTop (
 
   wire pll_source, pll_gate;
   wire pll_selected = (bypass || multiply) && (|design_selected);
-  wire refclk, pll_enable, pll_reset;
+  wire refclk, pll_enable;
 `ifdef SYNTHESIS
   (* keep, dont_touch = "true" *)
   PLL_TOP u_pll (
@@ -123,16 +117,17 @@ module FrameTop (
   FramePllControl u_pll_control (
     .board_clock(frame_clock), .request(pll_selected),
     .pll_clock(pll_source), .reference_clock(refclk),
-    .pll_enable(pll_enable), .gate_enable(pll_gate), .slot_reset(pll_reset), .failed(pll_failed)
+    .pll_enable(pll_enable), .gate_enable(pll_gate), .failed(pll_failed)
   );
-  // The source changes only during isolation with all gates closed.
-  // A bad tuple leaves EN, REFCLK, all slot gates and pad enables off.
-  wire clock_source = direct ? frame_clock : pll_source;
-  wire [DESIGN_COUNT-1:0] clock_enable = direct ? design_clock_enable :
-    (design_selected & {DESIGN_COUNT{pll_gate}});
-  assign design_reset = direct ? board_reset :
-    (~design_selected | {DESIGN_COUNT{pll_reset}});
-  assign selection_valid = board_valid && (direct || (pll_selected && !pll_reset));
+  // Apply the sampled source on a board falling edge. Do not wait for
+  // CKOUT1 to fall: a failed PLL can stop high. Keep every slot isolated
+  // until the mux agrees with the sampled profile.
+  logic use_board;
+  always_ff @(negedge frame_clock) use_board <= direct;
+  wire clock_source = use_board ? frame_clock : pll_source;
+  wire source_ready = use_board ? direct : (!direct && pll_gate);
+  wire [DESIGN_COUNT-1:0] clock_enable = design_selected & {DESIGN_COUNT{source_ready}};
+  assign selection_valid = |(design_selected & ~design_reset);
 
   genvar clock_index;
   generate
@@ -141,10 +136,13 @@ module FrameTop (
         FrameClockGate u_clock_gate (
           .clock(clock_source),
           .enable(clock_enable[clock_index]),
-          .gated_clock(design_clock[clock_index])
+          .direct(direct),
+          .gated_clock(design_clock[clock_index]),
+          .slot_reset(design_reset[clock_index])
         );
       end else begin : g_empty
         assign design_clock[clock_index] = 1'b0;
+        assign design_reset[clock_index] = 1'b1;
       end
     end
   endgenerate

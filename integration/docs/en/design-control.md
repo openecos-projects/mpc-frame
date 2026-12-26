@@ -24,16 +24,12 @@ After external reset is released:
 
 1. The synchronized design ID is decoded to a one-hot selection.
 2. The selected clock gate is enabled only while the source clock is low.
-3. The selected design receives at least two complete clock edges while its
-   internal reset remains asserted.
-4. `selection_valid` becomes active, the selected reset is released, and its IO
-   output enables may reach the payload pads.
+3. The [slot gate](../../rtl/FrameClockGate.sv) advances reset release on rising edges of its gated output. Direct mode requires three edges. BP and multiplied modes require two after PLL qualification. Board clock activity cannot advance release while the slot clock is stopped.
+4. Once the last two stages are ready, the selected slot leaves reset. `selection_valid` allows its output enables to reach the pads.
 
-Internal reset release is launched by the source rising edge through the
-counter and combinational decode. Falling-edge release is not guaranteed.
-The backend must time the actual counter/decode path to the macro reset pins
-against the clock through the ICG, including recovery/removal checks. A testbench
-changing external reset on a falling edge does not define this internal timing.
+[FrameTop](../../rtl/FrameTop.sv) updates the source select on the falling board edge. A gate can open only when the selection matches the profile and the source is ready. Disabling a slot asynchronously asserts its reset. Even if the PLL stalls high, reset and masking work without a new PLL edge. The stalled clock line may remain high during isolation. Check slot reset and high-impedance pads.
+
+The rising edge of the gated clock launches internal reset release. Keep recovery and removal checks. Verify clock propagation through the source mux to slot registers separately for direct, BP and each intended multiplied mode. Positive slack in a combined clock report alone cannot establish coverage of both mux inputs.
 
 Unselected designs keep their clocks disabled and resets asserted. Reasserting
 external reset returns all payload pads to high impedance and permits a new

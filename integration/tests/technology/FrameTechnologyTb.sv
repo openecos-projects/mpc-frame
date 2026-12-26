@@ -7,7 +7,7 @@ module FrameTechnologyTb;
   logic force_conflict = 0;
   logic gate_enable = 0;
   logic gate_test_done = 0;
-  wire gated_clock;
+  wire gated_clock, gate_reset;
   tri [108:0] user_io;
   assign user_io[15] = data;
   assign user_io[16] = 1'b0;
@@ -16,7 +16,8 @@ module FrameTechnologyTb;
   wire mgmt_tx;
   FrameTop dut (.clock(clock), .reset(reset), .user_io(user_io),
     .slot_sel(select), .pll_en(straps[3]), .pll_cfg(straps[2:0]), .mgmt_en(1'b0), .mgmt_rx(1'b1), .mgmt_tx(mgmt_tx));
-  FrameClockGate gate_probe(.clock(clock), .enable(gate_enable), .gated_clock(gated_clock));
+  FrameClockGate gate_probe(.clock(clock), .enable(gate_enable), .direct(1'b1),
+                            .gated_clock(gated_clock), .slot_reset(gate_reset));
   always #10 clock = ~clock;
 
   initial begin
@@ -24,7 +25,7 @@ module FrameTechnologyTb;
     #1; if (gated_clock !== 0) $fatal(1, "ICG enabled in the middle of a high pulse");
     #19; if (gated_clock !== 1) $fatal(1, "ICG did not enable at the next rising edge");
     gate_enable = 0;
-    #1; if (gated_clock !== 1) $fatal(1, "ICG truncated a high pulse");
+    #1; if (gated_clock !== 1 || gate_reset !== 1) $fatal(1, "ICG truncation or failed reset");
     #19; if (gated_clock !== 0) $fatal(1, "ICG did not disable");
     gate_test_done = 1;
   end

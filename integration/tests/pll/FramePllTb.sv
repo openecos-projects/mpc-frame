@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module FramePllTb;
-  logic board_clock = 0, request = 0, stop = 0, power = 0, held_high = 0;
+  logic board_clock = 0, request, stop = 0, power = 0, held_high = 0;
   wire refclk, en, gate, reset, slot_clock, raw, failed;
   wire vdd = power, vss = 0;
   wire monitored = stop ? held_high : raw;
@@ -9,8 +9,9 @@ module FramePllTb;
               .DVDD_DRV(vdd), .DVSS_DRV(vss), .REFCLK(refclk), .EN(en),
               .N(8'd32), .OD(2'b11), .BP(1'b0), .SELECT(1'b0),
               .CKOUT1(raw), .CKOUT2(), .CKTST());
-  FramePllControl ctrl(board_clock, request, monitored, refclk, en, gate, reset, failed);
-  FrameClockGate icg(monitored, gate, slot_clock);
+  FramePllControl ctrl(board_clock, request, monitored, refclk, en, gate, failed);
+  FrameClockGate icg(.clock(monitored), .enable(gate), .direct(1'b0),
+                     .gated_clock(slot_clock), .slot_reset(reset));
   integer edges = 0;
   time prev_edge, prev_ref, enabled;
   time first_ref = 0;
@@ -41,7 +42,9 @@ module FramePllTb;
     request = 1;
   endtask
   initial begin
-    #1 power = 1;
+    // Give the isolated gate a real assertion edge before clock startup.
+    #1 request = 0;
+    power = 1;
     repeat (20) @(negedge board_clock);
     request = 1;
     repeat (200) @(negedge board_clock);

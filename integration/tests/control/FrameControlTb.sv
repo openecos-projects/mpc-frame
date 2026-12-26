@@ -12,7 +12,8 @@ module FrameControlTb;
   logic selection_valid;
   logic [DESIGN_COUNT-1:0] design_selected;
   logic [DESIGN_COUNT-1:0] design_present = '0;
-  logic [DESIGN_COUNT-1:0] design_clock_enable;
+  logic pause_source = 1'b0;
+  wire source_clock = clock && !pause_source;
   logic [DESIGN_COUNT-1:0] design_reset;
   wire [DESIGN_COUNT-1:0] design_clock;
   logic [DESIGN_COUNT-1:0][IO_WIDTH-1:0] designs_out;
@@ -26,26 +27,26 @@ module FrameControlTb;
   always #(HALF_PERIOD) clock = ~clock;
 
   FrameDesignControl #(
-    .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH),
-    .RESET_RELEASE_CYCLES(2)
+    .DESIGN_COUNT(DESIGN_COUNT), .DESIGN_ID_WIDTH(DESIGN_ID_WIDTH)
   ) u_control (
     .clock(clock), .reset(reset), .async_design_id(async_design_id),
     .design_present(design_present),
-    .design_id(design_id), .selection_valid(selection_valid),
-    .design_selected(design_selected),
-    .design_clock_enable(design_clock_enable), .design_reset(design_reset)
+    .design_id(design_id), .design_selected(design_selected)
   );
+
+  assign selection_valid = |(design_selected & ~design_reset);
 
   genvar design_index;
   generate
     for (design_index = 0; design_index < DESIGN_COUNT; design_index++) begin : g_clock
       FrameClockGate u_gate (
-        .clock(clock), .enable(design_clock_enable[design_index]),
-        .gated_clock(design_clock[design_index])
+        .clock(source_clock), .enable(design_selected[design_index]),
+        .direct(1'b1), .gated_clock(design_clock[design_index]),
+        .slot_reset(design_reset[design_index])
       );
 
       always @(posedge design_clock[design_index]) begin
-        if (!clock)
+        if (!source_clock)
           $fatal(1, "gated clock %0d rose while source clock was low", design_index);
         clock_edges[design_index] = clock_edges[design_index] + 1;
         clock_rise_time[design_index] = $time;
@@ -55,10 +56,10 @@ module FrameControlTb;
       // release must still follow a source rising edge after reset clocking.
       always @(negedge design_reset[design_index]) begin
         if ($time != 0) begin
-          if (!clock || clock_rise_time[design_index] != $time)
+          if (!source_clock || clock_rise_time[design_index] != $time)
             $fatal(1, "design %0d reset release was not launched on a rising edge", design_index);
-          if (clock_edges[design_index] - edges_at_release[design_index] < 2)
-            $fatal(1, "design %0d received too few clock edges in reset", design_index);
+          if (clock_edges[design_index] - edges_at_release[design_index] != 3)
+            $fatal(1, "design %0d did not receive three clock edges in reset", design_index);
         end
       end
 
@@ -81,7 +82,7 @@ module FrameControlTb;
 
   task automatic expect_reset_safe;
     begin
-      if (selection_valid || design_selected != '0 || design_clock_enable != '0)
+      if (selection_valid || design_selected != '0)
         $fatal(1, "a design was enabled while reset was active");
       if (design_reset != '1)
         $fatal(1, "not all designs were held in reset");
@@ -111,7 +112,7 @@ module FrameControlTb;
       reset = 1'b0;
       repeat (4) @(posedge clock);
       #1ns;
-      if (selection_valid || design_selected != '0 || design_clock_enable != '0)
+      if (selection_valid || design_selected != '0)
         $fatal(1, "unregistered design %0d was enabled", target);
       if (design_reset != '1 || io_oe != '0)
         $fatal(1, "unregistered design %0d escaped isolation", target);
@@ -164,7 +165,20 @@ module FrameControlTb;
       if (selection_valid || io_oe != '0)
         $fatal(1, "design %0d drove IO before reset hold completed", target);
 
-      repeat (3) @(posedge clock);
+      @(posedge clock);
+      if (target == 1) begin
+        // Selection and the board clock keep running while delivery stops.
+        @(negedge clock);
+        pause_source = 1;
+        repeat (6) @(posedge clock);
+        #1ns;
+        if (selection_valid || design_reset !== '1 || io_oe !== '0 ||
+            clock_edges[target] != edges_at_release[target] + 1)
+          $fatal(1, "reset advanced without a delivered clock");
+        @(negedge clock);
+        pause_source = 0;
+      end
+      repeat (2) @(posedge clock);
       #1ns;
       if (!selection_valid)
         $fatal(1, "design %0d did not leave internal reset", target);

@@ -26,6 +26,13 @@ module FrameManagerTb;
     @(negedge clock);
   endtask
 
+  // No asynchronous source transition may pass a live slot gate.
+  always @(dut.use_board) begin
+    if ($time > 0 && (clock !== 0 || dut.clock_enable !== 0 ||
+        dut.design_reset !== '1 || dut.payload_oe !== 0))
+      $fatal(1,"clock source switched outside the isolated low phase");
+  end
+
   // Backpressure a real firmware store until after the watchdog reply.
   // The outstanding AXI transfer must retire without taking the slot.
   task automatic late_store(input logic do_apply);
@@ -134,6 +141,22 @@ module FrameManagerTb;
     if (dut.payload_oe !== 0 || dut.pll_enable) $fatal(1,"unsafe mask");
     repeat (1100) @(negedge clock);
     check_slot(13'h1103,10);
+    // CKOUT1 never falls again. Reset and hardware override must not wait
+    // for another edge of the failed clock, even when reusing this slot.
+    @(posedge dut.design_clock[0]);
+    #1 force dut.pll_source = 1;
+    repeat (42) @(negedge clock);
+    if (!dut.pll_failed || dut.design_reset !== '1 || dut.payload_oe !== 0)
+      $fatal(1,"stuck-high clock did not isolate");
+    pins = 0;
+    mgmt_en = 1;
+    repeat (5) @(negedge clock);
+    mgmt_en = 0;
+    repeat (35) @(negedge clock);
+    check_slot(0,20);
+    release dut.pll_source;
+    release dut.claimed;
+    release dut.cpu_run;
     slot_sel = 1;
     reset = 1;
     repeat (24) @(negedge clock);

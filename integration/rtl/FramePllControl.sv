@@ -7,7 +7,6 @@ module FramePllControl (
   output logic reference_clock,
   output wire  pll_enable,
   output wire  gate_enable,
-  output wire  slot_reset,
   output logic failed
 );
   // Start REFCLK on board edge 1. Two periods complete on edge 5.
@@ -29,7 +28,10 @@ module FramePllControl (
 
   // 1024 board cycles = 20.48 us, above 15 us typical. This is a guard
   // interval, not a guaranteed maximum acquisition time.
-  wire qualified = request && startup[10];
+  // The board register clears even if CKOUT1 stalls. Keep the asynchronous
+  // board request decoder out of the PLL synchronizers' reset release.
+  // The full isolation interval is much longer than one board cycle.
+  wire qualified = pll_enable && startup[10];
   (* ASYNC_REG = "TRUE" *) logic [1:0] start_sync;
   always_ff @(posedge pll_clock or negedge qualified)
     if (!qualified) start_sync <= '0;
@@ -62,13 +64,13 @@ module FramePllControl (
   end
 
   // Asynchronous isolation still works if CKOUT1 stops. Release the gate
-  // synchronously, then count actual clock edges delivered to the slot.
+  // synchronously. Each slot counts its own gated edges for reset release.
   wire run = qualified && active && !failed;
-  (* ASYNC_REG = "TRUE" *) logic [3:0] release_pipe;
+  (* ASYNC_REG = "TRUE" *) logic [1:0] release_pipe;
   always_ff @(posedge pll_clock or negedge run)
     if (!run) release_pipe <= '0;
-    else release_pipe <= {release_pipe[2:0], 1'b1};
-  assign gate_enable = run && release_pipe[1];
-  // Both reset edges must have arrived. Only local flops release reset.
-  assign slot_reset = ~&release_pipe[3:2];
+    else release_pipe <= {release_pipe[0], 1'b1};
+  // Isolate the slot immediately on STOP, before the next board edge
+  // clears startup and the synchronizers.
+  assign gate_enable = request && run && release_pipe[1];
 endmodule
