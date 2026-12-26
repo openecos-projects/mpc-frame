@@ -6,6 +6,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -157,6 +158,24 @@ def check_rom_cell(stats):
     cells = json.loads(stats.read_text())['design']['num_cells_by_type']
     if cells.get(bootrom.CELL) != 1:
         raise ValueError(f'ECC synthesis must preserve exactly one {bootrom.CELL}')
+
+
+def check_synthesis(workspace):
+    # ECC may complete mapping despite an invalid SDC and omit the STA
+    # reports. Preserve real negative slack as a diagnostic.
+    step = load_steps(workspace)['synthesis']
+    if step['state'] != 'Success':
+        raise ValueError('ECC synthesis did not complete successfully')
+    feature = workspace / step['directory'] / 'feature'
+    check_rom_cell(feature / 'synthesis_stat.json')
+    sta = feature / 'post_synthesis'
+    qor = json.loads((sta / 'qor_summary.json').read_text())
+    paths = json.loads((sta / 'timing_paths.json').read_text())['paths']
+    for check in ('setup', 'hold'):
+        if (not math.isfinite(qor['summary'][check]['wns'])
+                or not any(p['analysis_type'] == check for p in paths)):
+            raise ValueError(f'missing or invalid post-synthesis {check} timing')
+    return qor['summary']
 
 
 def frame(project, view, args):
@@ -350,6 +369,72 @@ def load_steps(workspace):
     if len({s['name'] for s in steps}) != len(steps):
         raise ValueError('duplicate ECC steps')
     return {s['name']: s for s in steps}
+
+
+def check_rdl_contacts(layout):
+    """Check horizontal RDL stripes in ECC's CX55 post-floorplan DEF dialect."""
+    stripes = {'VDD': [], 'VSS': []}
+    vias = {net: set() for net in stripes}
+    net = None
+    with gzip.open(layout, 'rt') as stream:
+        for line in stream:
+            if line.startswith('SPECIALNETS '):
+                break
+        else:
+            raise ValueError('missing SPECIALNETS in ECC floorplan')
+        for line in stream:
+            if line.startswith('END SPECIALNETS'):
+                break
+            if line.startswith('- '):
+                net = line.split()[1]
+            if net not in stripes or ' RDL ' not in line or ' STRIPE ' not in line:
+                continue
+            match = re.fullmatch(
+                r'(?:NEW|\+ ROUTED) RDL (\d+) \+ SHAPE STRIPE \( (\d+) (\d+) \) (.+)',
+                line.strip())
+            if not match:
+                raise ValueError(f'unrecognized {net} RDL geometry: {line.strip()}')
+            width, x, y = map(int, match.groups()[:3])
+            end = match[4]
+            if width == 0 and end.startswith('RV_'):
+                vias[net].add((x, y))
+            elif width > 0 and (segment := re.fullmatch(r'\( (\d+) \* \)', end)):
+                stripes[net].append((x, int(segment[1]), y))
+            else:
+                raise ValueError(f'unrecognized {net} RDL stripe: {line.strip()}')
+        else:
+            raise ValueError('incomplete SPECIALNETS in ECC floorplan')
+    for net, spans in stripes.items():
+        if not spans:
+            raise ValueError(f'missing {net} RDL stripes')
+        for left, right, y in spans:
+            if not any(row == y and left <= x <= right for x, row in vias[net]):
+                raise ValueError(f'{net} RDL stripe without via at y={y}, x={left}..{right}')
+    return {net: len(spans) for net, spans in stripes.items()}
+
+
+def check_floorplan(project):
+    workspace = project / 'impl'
+    steps = load_steps(workspace)
+    stats = workspace / steps['synthesis']['directory'] / 'feature/synthesis_stat.json'
+    step = steps['post_floorplan']
+    if step['state'] != 'Success':
+        raise ValueError('ECC post_floorplan did not complete successfully')
+    directory = workspace / step['directory']
+    layout = directory / 'output/FrameTop_post_floorplan.def.gz'
+    log = directory / 'log/post_floorplan.log'
+    text = log.read_text()
+    if 'PG stripe has no physical contact' in text:
+        raise ValueError('ECC reported a PG stripe without physical contact')
+    if not re.search(r'IO core PG: [1-9]\d* connected ports, 0 unresolved ports\b', text):
+        raise ValueError('missing or incomplete ECC IO core PG connections')
+    sta = stats.parent / 'post_synthesis'
+    evidence = [layout, log, stats, sta / 'qor_summary.json', sta / 'timing_paths.json',
+                project / 'inputs.json', project / 'ecc.toml',
+                project / 'timing.toml', project / 'handoff/tapeout.lock.json']
+    return {'pll': check_pll_layout(layout), 'rom': check_rom_layout(layout),
+            'rdl_stripes_with_vias': check_rdl_contacts(layout),
+            'sha256': {str(p.relative_to(project)): digest(p) for p in evidence}}
 
 
 def filled_inputs(workspace, steps):
@@ -551,12 +636,21 @@ def implement(ecc, project, stage, *, resume=False):
         scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
         print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
         return
+    if stage == 'post_floorplan':
+        (project / 'floorplan-summary.json').unlink(missing_ok=True)
     options = ['--resume'] if resume else []
     if stage != 'harden':
         if not resume:
             options.extend(['--from', 'synthesis'])
         options.extend(['--to', stage])
     run(ecc, project, *options, check_signoff=stage == 'harden')
+    if stage in ('synthesis', 'post_floorplan', 'harden'):
+        timing = check_synthesis(project / 'impl')
+        print('ECC post-synthesis WNS (ns):', {k: timing[k]['wns'] for k in ('setup', 'hold')})
+    if stage == 'post_floorplan':
+        summary = check_floorplan(project)
+        (project / 'floorplan-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        print('ECC floorplan checks passed:', summary['rdl_stripes_with_vias'])
 
 
 def main():
@@ -571,7 +665,7 @@ def main():
     parser.add_argument('--workspace', default='impl')
     parser.add_argument('--archived-summary', type=Path)
     parser.add_argument('--stage', default='harden',
-                        choices=('check', 'synthesis', 'drc', 'harden', 'status', 'resume', 'signoff', 'audit'))
+                        choices=('check', 'synthesis', 'post_floorplan', 'drc', 'harden', 'status', 'resume', 'signoff', 'audit'))
     args = parser.parse_args()
     if args.placement_density is not None and not 0.0 < args.placement_density <= 1.0:
         parser.error('placement density must be in (0, 1]')
@@ -625,8 +719,6 @@ def main():
     if args.stage == 'check':
         return
     implement(ecc, project, args.stage)
-    synthesis = load_steps(project / 'impl')['synthesis']
-    check_rom_cell(project / 'impl' / synthesis['directory'] / 'feature/synthesis_stat.json')
     print(project)
 
 

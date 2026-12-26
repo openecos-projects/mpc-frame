@@ -30,6 +30,16 @@ To use existing views, point `ICS55_ROM_ROOT` to the directory containing `gener
 
 The `ics55_ecos_rom_256x32_m8_b1` macro uses one bank, an 8:1 column mux and a ringless layout. ECC stages verified LEF, GDS, simulation and five-corner Liberty inputs under `build/ecc/<ECC_RUN>/rom/` and records tool versions and firmware and file hashes in `inputs.json`. `MAX/WCL/TYP/MIN/ML` use SS 125 °C, SS −40 °C, TT 25 °C, FF −40 °C and FF 125 °C at 1.08, 1.08, 1.20, 1.32 and 1.32 V respectively. The board clock stays at 50 MHz. Recheck dimensions, [macro placement](../../backend/frame.toml), supply access and timing after regeneration. Keep compiler directories and ECC projects within authorized environments.
 
+## Check the floorplan
+
+```sh
+make ecc-floorplan ECC_RUN=chip-fp
+```
+
+ECC stops at `post_floorplan`. The default run name is `reference-floorplan`. The check verifies the PLL and ROM instances and signal pins, open PLL supplies, the IO core power connection report and the absence of floating stripe warnings. For the ECC CX55 DEF format it checks each horizontal VDD and VSS stripe on RDL for a same-net via center on the segment. The result in `floorplan-summary.json` includes DEF and log digests. Routing, full power connectivity and DRC need separate checks.
+
+`make ecc-synth` and `make ecc-floorplan` require post-synthesis setup and hold paths and finite worst slack. Missing timing reports fail the check. Negative slack remains visible for diagnosis. Review clock propagation beyond the mux by mode and inspect electrical violations before claiming closure.
+
 ## Run through DRC
 
 The slot 0 reference uses a 50 MHz board clock and a 100 MHz PLL output constraint. The default placement density is 0.55. The [legalization settings](../../backend/frame.toml) reserve three placement sites on one side of standard cells for pin access. `ECC_PLACEMENT_DENSITY` changes only the placement density. Check routing and the filled layout again after any change to the assembly or physical parameters.
@@ -74,7 +84,7 @@ ecc signoff check --workspace impl --plain
 ## Constraints and scope
 
 - The [timing inputs](../../backend/timing.toml) specify a 50 MHz board clock, input delays of 2 ns maximum and −0.1 ns minimum, output delays of 1 ns maximum and −0.1 ns minimum, and a 0.2 ns input transition. ECC supplies loads and clock uncertainty. No manually added reset or CDC exceptions apply. CKOUT1 is an independent clock root with a default 10 ns period. ECC uses its own constraints, independent of the handoff SDC.
-- The [physical configuration](../../backend/frame.toml) reserves 140 µm horizontally and 140.4 µm vertically for the [IO ring](../../backend/io.json) with 16% target core utilization. The RTL clock gate remains explicit. Excluding additional CKGT mapping avoids automatic single-sink domains that fail CTS. ECC fixes the PLL at (155.8, 154.8) µm in MX orientation near the lower left in every assembly. This keeps it away from right-hand MET5 supply connections and gives the MET3 stripes clearance from MET4 vias. Recheck connectivity and DRC on the filled DEF for each new design.
+- The [physical configuration](../../backend/frame.toml) reserves 140 µm horizontally and 140.4 µm vertically for the [IO ring](../../backend/io.json) with 16% target core utilization. The RTL clock gate remains explicit. Excluding additional CKGT mapping avoids automatic single-sink domains that fail CTS. ECC fixes the PLL at (195.8, 154.8) µm in MX orientation near the lower left in every assembly. This leaves room for RDL ground contacts on the left while maintaining MET3 clearance from MET4 vias. Recheck connectivity and DRC on the filled DEF for each new design.
 - The mainline PFILL2 LEF spans 2 µm with POC on only 1 µm at one edge. The IO filler list uses PFILL1 for those gaps and keeps PVDDPOC and a separate POC net.
 - The default `ECC_OPT=diff_opt` runs ECC post-placement optimization, diff_sizing, CTS and legalization. In IO-cell mode, external ports lack separate routing shapes in the DEF. Post-CTS Sizer stops on the clock port with GRT-0042. This configuration omits `timing_optimization` and its setup, hold and electrical repairs. Reproduce the Sizer path with `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`.
 - Synthesis maps at SS 1.08 V, 125 °C. The post-route plan pairs both SS temperatures with Cworst and RCworst, TT at 25 °C with TYPICAL, and both FF temperatures with Cbest and RCbest. The two temperatures are −40 °C and 125 °C. IO supplies are 2.97, 3.30 and 3.63 V respectively. This gives nine analysis combinations. Use ECC power_analysis and emir for whole-chip power and grid results.

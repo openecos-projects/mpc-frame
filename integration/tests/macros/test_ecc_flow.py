@@ -16,6 +16,70 @@ from mux_ppa import bench, metrics
 
 
 class EccProjectTest(unittest.TestCase):
+    def test_rdl_contacts_require_a_via_on_each_same_net_segment(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temp:
+            path = Path(temp) / 'floorplan.def.gz'
+            stripe = 'NEW RDL 35000 + SHAPE STRIPE ( 140000 252900 ) ( 152800 * )'
+            via = 'NEW RDL 0 + SHAPE STRIPE ( 151500 252900 ) RV_6000x35000'
+
+            def check(vss):
+                text = f'SPECIALNETS 2 ;\n- VDD\n{stripe}\n{via}\n ;\n- VSS\n{vss}\n ;\nEND SPECIALNETS\n'
+                path.write_bytes(gzip.compress(text.encode()))
+                return ecc_flow.check_rdl_contacts(path)
+
+            self.assertEqual(check(stripe + '\n' + via), {'VDD': 1, 'VSS': 1})
+            for bad in ['', stripe, stripe + '\n' + via.replace('151500', '153000'),
+                        stripe + '\n' + via.replace('252900', '342900'),
+                        stripe + '\n' + via + '\n' + stripe.replace('252900', '342900')]:
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'VSS RDL'):
+                    check(bad)
+
+    def test_floorplan_resume_must_not_reuse_stale_success(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temp:
+            project = Path(temp)
+            summary = project / 'floorplan-summary.json'
+            with patch.object(ecc_flow, 'run') as run, \
+                    patch.object(ecc_flow, 'check_synthesis') as synthesis, \
+                    patch.object(ecc_flow, 'check_floorplan') as check:
+                synthesis.return_value = {'setup': {'wns': -0.5}, 'hold': {'wns': 0.1}}
+                check.return_value = {'rdl_stripes_with_vias': {'VDD': 12, 'VSS': 12}}
+                ecc_flow.implement('ecc', project, 'post_floorplan')
+                run.assert_called_once_with('ecc', project, '--from', 'synthesis', '--to',
+                                            'post_floorplan', check_signoff=False)
+                self.assertEqual(json.loads(summary.read_text()), check.return_value)
+                check.side_effect = ValueError('missing VSS RDL stripes')
+                with self.assertRaisesRegex(ValueError, 'missing VSS'):
+                    ecc_flow.implement('ecc', project, 'post_floorplan', resume=True)
+                run.assert_called_with('ecc', project, '--resume', '--to',
+                                       'post_floorplan', check_signoff=False)
+                self.assertFalse(summary.exists())
+
+    def test_mapping_success_requires_both_timing_reports(self):
+        (ROOT / 'build').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temp:
+            work = Path(temp)
+            (work / 'home').mkdir()
+            (work / 'home/flow.json').write_text(json.dumps({'steps': [
+                dict(name='synthesis', state='Success', directory='mapped')]}))
+            feature = work / 'mapped/feature'
+            sta = feature / 'post_synthesis'
+            sta.mkdir(parents=True)
+            (feature / 'synthesis_stat.json').write_text(json.dumps({
+                'design': {'num_cells_by_type': {bootrom.CELL: 1}}}))
+            with self.assertRaises(FileNotFoundError):
+                ecc_flow.check_synthesis(work)
+            summary = {'setup': {'wns': -0.5}, 'hold': {'wns': 0.1}}
+            (sta / 'qor_summary.json').write_text(json.dumps({'summary': summary}))
+            paths = [{'analysis_type': 'setup'}]
+            (sta / 'timing_paths.json').write_text(json.dumps({'paths': paths}))
+            with self.assertRaisesRegex(ValueError, 'hold'):
+                ecc_flow.check_synthesis(work)
+            paths.append({'analysis_type': 'hold'})
+            (sta / 'timing_paths.json').write_text(json.dumps({'paths': paths}))
+            self.assertEqual(ecc_flow.check_synthesis(work), summary)
+
     def test_process_profile(self):
         directory = Path('/example/process')
         profile = tomllib.loads(ecc_flow.technology(directory, True))
@@ -122,7 +186,7 @@ class EccProjectTest(unittest.TestCase):
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
             self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
             self.assertEqual(config['params']['macro']['placements'],
-                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX'),
+                             [dict(instance='u_pll', x=195.8, y=154.8, orientation='MX'),
                               dict(instance='u_manager.u_rom', x=174.0, y=302.4, orientation='R0')])
             self.assertEqual(config['design']['top'], 'FrameTop')
             connections = config['params']['floorplan']['pdn_generator']['global_connect']
@@ -177,7 +241,7 @@ class EccProjectTest(unittest.TestCase):
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
             self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
             self.assertEqual(config['params']['macro']['placements'],
-                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX'),
+                             [dict(instance='u_pll', x=195.8, y=154.8, orientation='MX'),
                               dict(instance='u_manager.u_rom', x=174.0, y=302.4, orientation='R0')])
             timing = tomllib.loads((project / 'timing.toml').read_text())
             self.assertIn('pll_out -period 40.000000000', timing['primary_clocks'])
