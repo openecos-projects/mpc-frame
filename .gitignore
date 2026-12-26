@@ -4,6 +4,10 @@ dist/
 .tools
 .venv
 /.local/
+# Compiler views live in the private cache. Keep only our management firmware.
+ics55_ecos_rom_*
+*.romcode
+!/integration/management/control.romcode
 # External macro inputs live in internal artifact storage, not source control.
 /integration/incoming/
 /integration/exports/

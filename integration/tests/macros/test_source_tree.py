@@ -47,6 +47,9 @@ class SourceTreeTest(unittest.TestCase):
                  'scripts/node_modules/runtime.js', '.venv/bin/python',
                  'integration/rtl/soc_pkg.sv', 'integration/tests/wave.vcd',
                  'scripts/experiment.rpt', 'integration/reference/sw/new.bin',
+                 'integration/rtl/ics55_ecos_rom_256x32_m8_b1_core.v',
+                 'integration/rtl/ics55_ecos_rom_256x32_m8_b1.bitmap',
+                 'integration/management/other.romcode', 'integration/management/generation.json',
                  'integration/docs/cn/review-qa.md')
         for name in names:
             self.file(name)

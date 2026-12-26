@@ -37,6 +37,9 @@ def generated_reason(name: str) -> str | None:
     path = PurePosixPath(name)
     if any(part in GENERATED_DIRS or part.startswith('obj_dir_') or part.endswith('.egg-info') for part in path.parts[:-1]):
         return 'generated directory or local environment'
+    if (path.name.startswith('ics55_ecos_rom_') or path.name == 'generation.json'
+            or (path.suffix == '.romcode' and name != 'integration/management/control.romcode')):
+        return 'private memory compiler output'
     if name.startswith(EXTERNAL_INPUT_DIRS):
         return 'external macro input/cache'
     if path.name in GENERATED_NAMES or path.name.endswith('-qa.md'):
