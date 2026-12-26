@@ -20,12 +20,12 @@ module FrameManager (
   logic [7:0] beats, index;
   logic [31:0] saved_addr, saved_data, read_value;
   logic have_addr, have_data, bad_addr, bad_data, from_rom;
-  wire arready = !rvalid;
+  logic accept_reads;
+  wire arready = accept_reads && !rvalid;
   wire awready = !have_addr && !bvalid;
   wire wready = !have_data && !bvalid;
   wire rlast = beats == 0;
   wire [31:0] instruction;
-  FrameBootRom rom (.index(index), .data(instruction));
   assign rdata = from_rom ? instruction : read_value;
 
   // NPC's external slave interface is unused in this private memory map.
@@ -94,6 +94,23 @@ module FrameManager (
   wire read_ok = arsize == 2 && araddr[1:0] == 0 &&
                  ((arlen == 0 && (read_rom || read_csr)) ||
                   (read_rom && araddr[3:0] == 0 && arlen == 3 && arburst == 1));
+  // Qualify the synchronous chip select with a registered reset release.
+  always_ff @(posedge clock or posedge reset) begin
+    if (reset) accept_reads <= 0;
+    else accept_reads <= 1;
+  end
+
+  // The macro captures A on the same edge as the AR handshake. During an
+  // INCR burst, advance only as the CPU consumes each non-final beat. CEB
+  // holds Q on backpressure, during CSR reads and when the manager is reset.
+  wire rom_first = arvalid && arready && read_rom && read_ok;
+  wire rom_next = from_rom && rvalid && rready && !rlast;
+  wire [7:0] rom_addr = rom_first ? araddr[9:2] : index + 8'd1;
+  ics55_ecos_rom_256x32_m8_b1 u_rom (
+    .CLK(clock), .CEB(!(rom_first || rom_next)), .A(rom_addr),
+    .MARE(1'b0), .MAR(4'b0), .Q(instruction)
+  );
+
   always_ff @(posedge clock or posedge reset) begin
     if (reset) begin
       rvalid <= 0; rbad <= 0; rid <= 0; index <= 0; beats <= 0;

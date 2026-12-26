@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pll
 import management
+import bootrom
 from frame_io import IO_WIDTH, SLOT_COUNT, occupancy
 from mpc_macro.macro_contract import (ARTIFACT_FORMAT, INTERFACE, UID, IDENTIFIER, MacroError, child, fields, read_json,
                             namespace, owned_name, object_digest, source_group, valid_owned_name, write_json)
@@ -317,7 +318,7 @@ def validate_assembly(root: Path, config: dict, available: dict) -> tuple[dict, 
     return config, sorted(entries, key=lambda entry: entry["slot"]), used
 
 
-FRAME_NAMES = {"FrameTop", "FramePllControl", "FramePllSim", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
+FRAME_NAMES = {bootrom.CELL, "FrameTop", "FramePllControl", "FramePllSim", "PLL_TOP", "FrameClockGate", "FrameDesignControl", "DesignIoMux",
                "ReferenceDesign0", "FrameInputPad", "FrameClockPad", "FrameBidirectionalPad"} | set(management.RTL) | management.cpu()[0]
 
 
@@ -378,6 +379,8 @@ def check_output_ownership(output: Path) -> None:
                          "or move the existing output directory before regenerating it.")
     owned = {"assembly.lock.json", "FrameMacroInstances.svh", "FrameMgmtCpu.sv", "PLL_TOP.sv",
              "simulation.f", "synthesis.f", "pll/README.md", "pll/" + pll.MODEL}
+    if "rom" in meta.get("management", {}):
+        owned.update([bootrom.MODEL, bootrom.STUB])
     owned.update(f"library-{i}.sv" for i in range(len(meta["libraries"])))
     for slot in meta["slots"]:
         if (not isinstance(slot, dict) or slot.get("view") not in ("rtl", "netlist")
@@ -478,7 +481,8 @@ def generate(root: Path, manifest: Path, output: Path, available: dict, *, resol
         common.append('FrameMgmtCpu.sv')
         common.extend(relative(root / f'integration/rtl/{name}.sv') for name in management.RTL)
         common.append(relative(root / "integration/rtl/FramePllControl.sv"))
-        sim, synth = list(common), list(common)
+        bootrom.render(staging)
+        sim, synth = [*common, bootrom.MODEL], [*common, bootrom.STUB]
         # Keep the original simulation model next to the generated file list.
         # Include the upstream notice and verify the bytes after copying.
         (staging / "pll/verilog").mkdir(parents=True)

@@ -39,7 +39,71 @@ module ManagerCoreTb;
     command(32'h50000000, collide ? 32'h20000000 : 0);
   endtask
 
+  // Drive the read channel independently of the CPU. Each accepted beat
+  // must be visible immediately after its rising edge and stable on stalls.
+  task automatic rom_reads;
+    logic [31:0] expected [0:3];
+    expected[0] = 32'h100000b7;
+    expected[1] = 32'h00100113;
+    expected[2] = 32'h0020ac23;
+    expected[3] = 32'h00c0a183;
+    force dut.arvalid = 0;
+    force dut.araddr = 32'h30000000;
+    force dut.arlen = 3;
+    force dut.arburst = 1;
+    force dut.arsize = 2;
+    force dut.arid = 9;
+    force dut.rready = 0;
+    force dut.awvalid = 0;
+    force dut.wvalid = 0;
+    repeat (4) @(negedge clock);
+    if (dut.u_rom.CEB !== 1 || dut.rvalid !== 0) $fatal(1,"ROM during reset");
+    reset = 0;
+    @(negedge clock);
+    if (dut.arready !== 1) $fatal(1,"ROM unavailable after reset");
+    force dut.arvalid = 1;
+    @(negedge clock);
+    force dut.arvalid = 0;
+    force dut.araddr = 32'h300003fc;
+    for (int i = 0; i < 4; ++i) begin
+      if (dut.rvalid !== 1 || dut.rid !== 9 || dut.rbad !== 0 ||
+          dut.rlast !== (i == 3) || dut.rdata !== expected[i])
+        $fatal(1,"ROM burst beat %0d got %h", i, dut.rdata);
+      if (i == 1 || i == 3) begin
+        force dut.rready = 0;
+        repeat (3) begin
+          @(negedge clock);
+          if (dut.rvalid !== 1 || dut.rlast !== (i == 3) || dut.rdata !== expected[i] ||
+              dut.u_rom.CEB !== 1 || dut.arready !== 0) $fatal(1,"ROM changed on stall");
+        end
+      end
+      force dut.rready = 1;
+      @(negedge clock);
+    end
+    if (dut.rvalid !== 0 || dut.arready !== 1) $fatal(1,"burst did not complete");
+    force dut.arlen = 0;
+    force dut.arvalid = 1;
+    force dut.rready = 0;
+    @(negedge clock);
+    if (dut.rvalid !== 1 || dut.rlast !== 1 || dut.rdata !== 32'h13)
+      $fatal(1,"last ROM word");
+    reset = 1;
+    @(negedge clock);
+    if (dut.rvalid !== 0 || dut.u_rom.CEB !== 1) $fatal(1,"stalled response survived reset");
+    release dut.arvalid;
+    release dut.araddr;
+    release dut.arlen;
+    release dut.arburst;
+    release dut.arsize;
+    release dut.arid;
+    release dut.rready;
+    release dut.awvalid;
+    release dut.wvalid;
+    $display("ROM AXI PASS first, INCR, stalls, final word and reset");
+  endtask
+
   initial begin
+    rom_reads();
     ack_boundary(0);
     ack_boundary(1);
     reset = 1;

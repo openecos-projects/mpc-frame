@@ -1,6 +1,7 @@
-MGMT_RTL := integration/rtl/FrameBootRom.sv integration/rtl/FrameUart.sv integration/rtl/FramePllDecode.sv integration/rtl/FramePllPreset.sv integration/rtl/FrameManager.sv integration/rtl/FrameConfigControl.sv
+MGMT_COMMON := integration/rtl/FrameUart.sv integration/rtl/FramePllDecode.sv integration/rtl/FramePllPreset.sv integration/rtl/FrameManager.sv integration/rtl/FrameConfigControl.sv
 MGMT_CPU := build/management/FrameMgmtCpu.sv
 ROM_WORK := build/management/rom
+MGMT_RTL := $(ROM_WORK)/FrameRomModel.sv $(MGMT_COMMON)
 ROM_CELL := ics55_ecos_rom_256x32_m8_b1
 ROM_TEST := integration/tests/management/BootRomTb.sv
 ROM_TOOL := integration/scripts/bootrom.py
@@ -8,13 +9,16 @@ ROM_TOOL := integration/scripts/bootrom.py
 management-rom-setup: management-rom-check
 	$(PYTHON) $(ROM_TOOL) --install
 
-management-rom-test:
+.PHONY: management-rom-model
+management-rom-model:
 	$(PYTHON) $(ROM_TOOL) --render $(ROM_WORK)
+
+management-rom-test: management-rom-model
 	cp integration/management/control.romcode $(ROM_WORK)/
 	$(IVERILOG) -g2012 -s BootRomTb -o $(ROM_WORK)/portable.vvp $(ROM_WORK)/FrameRomModel.sv $(ROM_TEST)
 	cd $(ROM_WORK) && "$(VVP)" portable.vvp
 
-management-rom-compiler-test: management-rom-check management-rom-test
+management-rom-compiler-test: management-rom-check management-rom-test management-cpu
 	$(PYTHON) $(ROM_TOOL) --stage $(ROM_WORK)/compiler
 	cp integration/management/control.romcode $(ROM_WORK)/compiler/
 	@set -e; for suffix in _core.v .v; do \
@@ -22,11 +26,14 @@ management-rom-compiler-test: management-rom-check management-rom-test
 			$(ROM_WORK)/compiler/$(ROM_CELL)$$suffix $(ROM_TEST); \
 		(cd $(ROM_WORK)/compiler && "$(VVP)" rom.vvp); \
 	done
+	$(IVERILOG) -g2012 -s ManagerCoreTb -I integration/tests/management -o $(ROM_WORK)/compiler/core.vvp \
+		$(MGMT_CPU) $(MGMT_COMMON) $(ROM_WORK)/compiler/$(ROM_CELL).v integration/tests/management/ManagerCoreTb.sv
+	cd $(ROM_WORK)/compiler && "$(VVP)" core.vvp
 
 management-rom-check:
 	$(PYTHON) integration/management/build.py
 
-management-cpu:
+management-cpu: management-rom-model
 	$(PYTHON) integration/scripts/management.py --output $(MGMT_CPU)
 
 .PHONY: management-core-test
@@ -49,7 +56,7 @@ uart-gap-test:
 		integration/rtl/FrameUart.sv integration/tests/management/UartGapTb.sv
 	$(VVP) build/management/gap.vvp
 
-management-test: pll-verify management-core-test management-host-test uart-gap-test
+management-test: pll-verify management-rom-test management-core-test management-host-test uart-gap-test
 	$(IVERILOG) -g2012 -s FrameManagerTb -o build/management/manager.vvp $(MGMT_SOURCES) \
 		integration/tests/management/FrameManagerTb.sv
 	$(VVP) build/management/manager.vvp

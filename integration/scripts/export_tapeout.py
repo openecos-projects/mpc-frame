@@ -14,6 +14,7 @@ import tempfile
 
 import pll
 import management
+import bootrom
 from frame_io import IO_PAD_BY_BIT
 from integrate import assembly, integrate, libraries, reference_hz
 from mpc_macro.macro_contract import INTERFACE, MacroError, read_json, write_json
@@ -147,6 +148,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
         (staging / 'checks').mkdir()
         (staging / 'checks/timescale.svh').write_text('`timescale 1ns/1ps\n')
         sim, synth = ['checks/timescale.svh', *common], ['+define+SYNTHESIS', *common]
+        sim.append(copy(generated / bootrom.MODEL, 'models/' + bootrom.MODEL))
+        synth.append(copy(generated / bootrom.STUB, 'checks/' + bootrom.STUB))
+        copy(bootrom.CODE, 'management/control.romcode')
         sim.append('pll/' + pll.MODEL)
         sim.append(copy(root / 'integration/rtl/FramePllSim.sv', 'rtl/FramePllSim.sv'))
         # ECC needs the explicit attribute on the vendor's empty module.
@@ -217,7 +221,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
                  'defines': {line.removeprefix('+define+'): None for line in common if line.startswith('+define+')}}
         # Reference contains legacy defparam; collect definitions without the
         # public macro language restrictions.
-        frame_names = {'FrameTop', 'PLL_TOP', 'FramePllSim'}
+        frame_names = {bootrom.CELL, 'FrameTop', 'PLL_TOP', 'FramePllSim'}
         def collect_frame_name(node):
             if (isinstance(node, syntax.SyntaxNode) and node.kind in DECLARATIONS
                     and node.parent is not None
@@ -237,7 +241,6 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             declared |= names
 
         tech = root / 'integration/technology/cx55'
-        (staging / 'models').mkdir()
         copy(tech / 'models/LICENSE', 'models/LICENSE')
         (staging / IO_MODEL).write_bytes(originals[IO_MODEL])
         sim.append(IO_MODEL)
@@ -263,7 +266,7 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             (staging / 'models/original' / Path(name).name).write_bytes(originals[name])
         # Backend tools may use this after read/link to preserve direct macro instances.
         preserved = [f'u_macro_{e["slot"]}' for e in entries if e['view'] == 'netlist']
-        preserved.append('u_pll')
+        preserved.extend(['u_pll', management.CONTRACT['rom']['instance']])
         (staging / 'constraints/preserve_macros.tcl').write_text(
             '# Source after read/link, before compile; fail if any macro boundary disappeared.\n'
             + '\n'.join(f'set frame_macro [get_cells -quiet {{{name}}}]\n'
@@ -300,6 +303,9 @@ def export(root: Path, manifest: Path, output: Path, available: dict, *, referen
             'UART profiles retain the full 13-bit EN/BP/N/SELECT/OD field in bits 19:7.',
             'Use the MHz value with management/host.py start. See rtl/FramePllDecode.sv for all tuples.',
             'PLL supplies AVDD, AVSS, DVDD, DVSS, DVDD_DRV and DVSS_DRV are open for system integration.',
+            f"Link one {bootrom.CELL} at u_manager/u_rom. Read management/control.romcode in address order.",
+            "Use the compiler views matching management.rom.code_sha256 in tapeout.lock.json.",
+            "The portable ROM model embeds this image. Compiler views are private backend inputs.",
             'Only rtl/FramePllSim.sv supplies the model in pll/verilog/PLL_TOP.behavioral.v.',
             f"PLL output timing target {timing['hz']} Hz. Verify each intended operating mode separately.",
         ])
