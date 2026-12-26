@@ -8,7 +8,8 @@ import re
 import shutil
 
 from mpc_macro.simulation import run
-from ecc_flow import load_steps
+import bootrom
+from ecc_flow import check_rom_cell, load_steps, verify_rom
 from management import ROOT
 
 
@@ -26,6 +27,9 @@ def main():
     step = load_steps(project / 'impl')['synthesis']
     if step['state'] != 'Success':
         parser.error('ECC synthesis must complete first')
+    verify_rom(project, json.loads((project / 'inputs.json').read_text()))
+    check_rom_cell(project / 'impl' / step['directory'] / 'feature/synthesis_stat.json')
+    rom = project / 'rom'
     source = project / 'impl' / step['directory'] / 'output/FrameTop_synthesis_sim.v.gz'
     work = ROOT / 'build/management/mapped' / args.name
     work.mkdir(parents=True, exist_ok=True)
@@ -36,13 +40,15 @@ def main():
     binary = work / 'mapped.vvp'
     run([os.getenv('IVERILOG', 'iverilog'), '-g2012', '-gno-assertions', '-s', 'MappedReferenceTb',
          '-I', str(fixture), '-o', str(binary), 'checks/timescale.svh',
-         'pll/verilog/PLL_TOP.behavioral.v', 'models/IC055L_GPIO3P3V_CDG.v',
+         str(rom / (bootrom.CELL + '.v')), 'pll/verilog/PLL_TOP.behavioral.v', 'models/IC055L_GPIO3P3V_CDG.v',
          'models/ics55-9t-basic.sv', str(netlist), str(fixture / 'MappedReferenceTb.sv')],
         handoff, work / 'compile.log', 180)
     log = work / 'simulation.log'
-    run([os.getenv('VVP', 'vvp'), str(binary)], handoff, log, 2400)
+    # The original compiler model loads <cell>.romcode from the working directory.
+    run([os.getenv('VVP', 'vvp'), str(binary)], rom, log, 2400)
     output = log.read_text()
-    if 'BUS CONFLICT' in output or 'ECC MAPPED MANAGEMENT / SLOT 0 PASS' not in output:
+    if ('BUS CONFLICT' in output or 'Error_Message' in output
+            or 'ECC MAPPED MANAGEMENT / SLOT 0 PASS' not in output):
         raise SystemExit(f'Mapped management test failed, see {log}')
     print(f'ECC MAPPED REFERENCE PASS {args.name} (functional only)')
 

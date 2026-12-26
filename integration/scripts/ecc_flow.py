@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 
+import bootrom
 import pll
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +75,7 @@ def pdk_view(root, project):
     return view
 
 
-def technology(view, chip, mapping_corner='MAX', *, pll_views=None):
+def technology(view, chip, mapping_corner='MAX', *, pll_views=None, rom_views=None):
     # Retain the v2 exclusions and restrict clock gating to the explicit RTL
     # instances. ECC CTS rejects the automatically gated single-sink domains.
     excluded = ['BENCX*', 'DFFSRQX*', 'DFFSRX*', '*AO222*', '*2BB2*', '*AOI222*',
@@ -87,11 +88,17 @@ def technology(view, chip, mapping_corner='MAX', *, pll_views=None):
     if pll_views:
         lefs.append(str(pll_views / 'lef/PLL_TOP.lef'))
 
+    if rom_views:
+        lefs.append(str(rom_views / (bootrom.CELL + '.lef')))
+
     def paths(items):
         return json.dumps([str(view / item) for item in items])
 
     if chip:
-        exclusions += '\ngds = ' + paths(layout_files())
+        layouts = layout_files()
+        if rom_views:
+            layouts.append(str(rom_views / (bootrom.CELL + '.gds')))
+        exclusions += '\ngds = ' + paths(layouts)
     if mapping_corner not in {c[0] for c in CORNERS}:
         raise ValueError(f'unknown ECC corner {mapping_corner}')
     corners = []
@@ -103,6 +110,8 @@ def technology(view, chip, mapping_corner='MAX', *, pll_views=None):
             # Pin data only. No path through the analog macro is characterized.
             model = {'MAX': 'max', 'WCL': 'max', 'MIN': 'min', 'ML': 'min', 'TYP': 'typ'}[name]
             libs.append(str(pll_views / f'lib/PLL_TOP_{model}.lib'))
+        if rom_views:
+            libs.append(str(rom_views / f'{bootrom.CELL}_{bootrom.CORNERS[name]}.lib'))
         if name == mapping_corner:
             mapping = paths(libs)
         corners.append(f'  {{corner = "{name}", temperature = {temp}, path = {paths(libs)}}},')
@@ -134,6 +143,20 @@ def placement_profile(physical, density=None):
     if physical.count(section) != 1:
         raise ValueError('missing or duplicate placement section')
     return physical.replace(section, f'{section}\ntarget_density = {density}')
+
+
+def verify_rom(project, inputs):
+    lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
+    if (lock.get('management', {}).get('rom') != bootrom.contract()
+            or inputs.get('rom') != bootrom.verify(project / 'rom')
+            or (project / 'handoff/management/control.romcode').read_bytes() != bootrom.image()):
+        raise ValueError('Management ROM differs from the ECC input record or handoff')
+
+
+def check_rom_cell(stats):
+    cells = json.loads(stats.read_text())['design']['num_cells_by_type']
+    if cells.get(bootrom.CELL) != 1:
+        raise ValueError(f'ECC synthesis must preserve exactly one {bootrom.CELL}')
 
 
 def frame(project, view, args):
@@ -267,6 +290,27 @@ def signoff(ecc, project):
     _collect(ecc, project, SIGNOFF_COMMANDS, errors)
     if errors:
         raise RuntimeError('\n'.join(errors))
+
+
+def check_rom_layout(layout):
+    """Require a placed management ROM and every signal pin in the DEF."""
+    instance = bootrom.contract()['instance'].replace('/', '.')
+    rows, pins = [], set()
+    with gzip.open(layout, 'rt') as stream:
+        for line in stream:
+            if bootrom.CELL in line:
+                rows.append(line.strip())
+            if instance in line:
+                pins.update(re.findall(r'\( ' + re.escape(instance) + r' (\S+) \)', line))
+    if len(rows) != 1 or not re.match(
+            rf'- {re.escape(instance)} {bootrom.CELL}\s+\+ (?:FIXED|PLACED) ', rows[0]):
+        raise ValueError('expected one placed management ROM')
+    expected = {'CEB', 'CLK', 'MARE'}
+    for bus, width in [('Q', 32), ('A', 8), ('MAR', 4)]:
+        expected.update(f'{bus}[{i}]' for i in range(width))
+    if expected - pins:
+        raise ValueError(f'missing ROM signal pins: {sorted(expected - pins)}')
+    return rows[0]
 
 
 def check_pll_layout(layout, *, supplies='unconnected'):
@@ -462,6 +506,11 @@ def check_drc(project, *, workspace_name='impl', archived=None):
                'input_binding': 'precheck' if archived is None else 'archived_def',
                'workspace': workspace_name,
                'checked_def': str(layout.relative_to(project))}
+    if 'rom' in inputs or 'rom' in lock.get('management', {}):
+        verify_rom(project, inputs)
+        check_rom_cell(completed('synthesis') / 'feature/synthesis_stat.json')
+        summary['management_rom'] = bootrom.contract()
+        summary['rom_placement'] = check_rom_layout(layout)
     if 'pll' in inputs or 'pll' in lock:
         if (inputs.get('pll') != {'commit': pll.COMMIT, 'files': pll.FILES}
                 or lock.get('pll', {}).get('commit') != pll.COMMIT):
@@ -548,6 +597,7 @@ def main():
             if (digest(Path(ecc)) != recorded['ecc_sha256'] or str(root) != recorded['pdk_root']
                     or pdk_inputs(root) != recorded['pdk']):
                 parser.error('ECC or PDK inputs changed. Use a new run name.')
+            verify_rom(project, recorded)
             if 'pll' in recorded:
                 pll.verify(project / 'handoff/pll')
             flow = json.loads((project / 'impl/home/flow.json').read_text())
@@ -557,19 +607,26 @@ def main():
         return
     if project.exists():
         parser.error(f'project already exists: {project}. Use a fresh ECC_RUN or make ecc-resume.')
+    # Reject missing or mismatched firmware before allocating the run directory.
+    bootrom.verify(bootrom.source())
     inputs = pdk_inputs(root)
     view = initialise(project, ecc, root, inputs)
     config = frame(project, view, args)
     views = pll.verify(project / 'handoff/pll')
     metadata = json.loads((project / 'inputs.json').read_text())
     metadata['pll'] = {'commit': pll.COMMIT, 'files': pll.FILES}
+    rom_views = project / 'rom'
+    metadata['rom'] = bootrom.stage(rom_views)
+    verify_rom(project, metadata)
     (project / 'inputs.json').write_text(json.dumps(metadata, indent=2, sort_keys=True) + '\n')
-    (project / 'ecc.toml').write_text(config + technology(view, True, pll_views=views))
+    (project / 'ecc.toml').write_text(config + technology(view, True, pll_views=views, rom_views=rom_views))
     invoke(ecc, project, 'version')
     print(invoke(ecc, project, 'check', '--plain').read_text())
     if args.stage == 'check':
         return
     implement(ecc, project, args.stage)
+    synthesis = load_steps(project / 'impl')['synthesis']
+    check_rom_cell(project / 'impl' / synthesis['directory'] / 'feature/synthesis_stat.json')
     print(project)
 
 

@@ -7,7 +7,11 @@ core_util = 0.16
 # Keep the PLL away from right-hand MET5 supply connections and align
 # clipped MET3 stripes between the MET4 rail vias at x=151 and 356 um.
 [params.macro]
-placements = [{instance = "u_pll", x = 155.8, y = 154.8, orientation = "MX"}]
+# Leave a channel between the PLL and the management ROM.
+placements = [
+  {instance = "u_pll", x = 155.8, y = 154.8, orientation = "MX"},
+  {instance = "u_manager.u_rom", x = 174.0, y = 302.4, orientation = "R0"}
+]
 
 [params.floorplan.io_placer]
 mode = "io_cell"

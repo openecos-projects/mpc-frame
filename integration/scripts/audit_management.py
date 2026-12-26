@@ -97,9 +97,9 @@ def audit(project):
     stats = project / 'impl' / step['directory'] / 'feature/synthesis_stat.json'
     cells = json.loads(stats.read_text())['design']['num_cells_by_type']
     expected = Counter(master for _, master, _ in signals().values())
-    expected.update({'CKGTX1_9TSVT': len(slots), 'PLL_TOP': 1})
+    expected.update({'CKGTX1_9TSVT': len(slots), 'PLL_TOP': 1, management.CONTRACT['rom']['cell']: 1})
     if any(cells.get(master, 0) != count for master, count in expected.items()):
-        raise ValueError('unexpected synthesized pad, PLL or clock gate count')
+        raise ValueError('unexpected synthesized pad, PLL, ROM or clock gate count')
     count = check_pads(project / result['checked_def'], slots)
     return {'project': project.name, 'slots': sorted(slots), 'signal_pads_checked': count,
             'cells': expected, 'pdk_inputs': len(inputs['pdk']), 'handoff_files': len(lock['files']),

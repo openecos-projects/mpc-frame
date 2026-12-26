@@ -160,9 +160,11 @@ class EccDrcTest(unittest.TestCase):
               patch.object(ecc_flow, 'pdk_inputs', return_value={}),
               patch.object(ecc_flow, 'digest', return_value='hash'),
               patch('sys.argv', ['ecc_flow.py', '--stage', 'resume', '--name', self.project.name]),
+              patch.object(ecc_flow, 'verify_rom') as verify_rom,
               patch.object(ecc_flow, 'implement') as start):
             self.write(self.project / 'inputs.json', {'ecc_sha256': 'hash', 'pdk_root': '/pdk', 'pdk': {}})
             ecc_flow.main()
+            verify_rom.assert_called_once_with(self.project, json.loads((self.project / 'inputs.json').read_text()))
             start.assert_called_once_with('ecc', self.project, 'drc', resume=True)
 
     def test_abstract_pll_requires_pinned_inputs_and_placed_macro(self):

@@ -1,4 +1,5 @@
 """Contract tests for ECC project generation and report handling."""
+import gzip
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from fixtures import ROOT
+import bootrom
 import ecc_flow
 from ics55 import STANDARD_LIBRARY, STANDARD_MODELS
 from mux_ppa import bench, metrics
@@ -32,6 +34,43 @@ class EccProjectTest(unittest.TestCase):
             mux = tomllib.loads(ecc_flow.technology(directory, False, name))['pdk']['overrides']
             self.assertEqual(mux['libs'], view['path'][:3])
             self.assertTrue(all(stdcell in path for path in mux['libs']))
+
+    def test_compiler_views_and_synthesis_count(self):
+        directory = Path('/example/rom')
+        profile = tomllib.loads(ecc_flow.technology(Path('/pdk'), True, rom_views=directory))
+        views = profile['pdk']['overrides']
+        cell = bootrom.CELL
+        self.assertIn(f'{directory}/{cell}.gds', views['gds'])
+        self.assertIn(f'{directory}/{cell}.lef', views['lefs'])
+        for row, corner in zip(profile['params']['sta']['liberty'], (
+                'ss1p08v125ccmax', 'ss1p08vm40ccmax', 'tt1p2v25cctyp',
+                'ff1p32vm40ccmin', 'ff1p32v125ccmin'), strict=True):
+            self.assertIn(f'{directory}/{cell}_{corner}.lib', row['path'])
+        with tempfile.TemporaryDirectory() as name:
+            stats = Path(name) / 'synthesis_stat.json'
+            for count in (0, 1, 2):
+                stats.write_text(json.dumps({'design': {'num_cells_by_type': {cell: count}}}))
+                if count == 1:
+                    ecc_flow.check_rom_cell(stats)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'exactly one'):
+                        ecc_flow.check_rom_cell(stats)
+
+    def test_rom_requires_one_placed_instance_and_all_signal_pins(self):
+        row = f'- u_manager.u_rom {bootrom.CELL} + FIXED ( 174000 302400 ) N'
+        pins = ['CEB', 'CLK', 'MARE']
+        for bus, width in [('A', 8), ('MAR', 4), ('Q', 32)]:
+            pins.extend(f'{bus}[{i}]' for i in range(width))
+        layout = row + '\n' + ' '.join(f'( u_manager.u_rom {pin} )' for pin in pins)
+        with tempfile.TemporaryDirectory() as name:
+            source = Path(name) / 'placed.def.gz'
+            source.write_bytes(gzip.compress(layout.encode()))
+            self.assertEqual(ecc_flow.check_rom_layout(source), row)
+            for broken in (layout.replace('FIXED', 'UNPLACED'), layout + '\n' + row,
+                           layout.replace('Q[31]', 'Q[0]'), layout.replace('CEB', 'EN')):
+                source.write_bytes(gzip.compress(broken.encode()))
+                with self.assertRaises(ValueError):
+                    ecc_flow.check_rom_layout(source)
 
     def test_checksum_and_flat_rc_paths(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -83,7 +122,8 @@ class EccProjectTest(unittest.TestCase):
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
             self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
             self.assertEqual(config['params']['macro']['placements'],
-                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
+                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX'),
+                              dict(instance='u_manager.u_rom', x=174.0, y=302.4, orientation='R0')])
             self.assertEqual(config['design']['top'], 'FrameTop')
             connections = config['params']['floorplan']['pdn_generator']['global_connect']
             self.assertFalse({'AVDD', 'AVSS', 'DVDD', 'DVSS', 'DVDD_DRV', 'DVSS_DRV'} &
@@ -116,6 +156,15 @@ class EccProjectTest(unittest.TestCase):
             sim = (project / 'handoff/simulation.f').read_text().splitlines()
             self.assertEqual(sim.count(lock['simulation_model']), 1)
             self.assertEqual(sim.count('rtl/FramePllSim.sv'), 1)
+            self.assertEqual(sources.count('handoff/checks/' + bootrom.STUB), 1)
+            self.assertEqual(sim.count('models/' + bootrom.MODEL), 1)
+            self.assertFalse(any(bootrom.STUB in item for item in sim))
+            self.assertFalse(any(bootrom.MODEL in item for item in sources))
+            handoff = project / 'handoff'
+            record = json.loads((handoff / 'tapeout.lock.json').read_text())
+            self.assertEqual(record['management']['rom'], bootrom.contract())
+            self.assertEqual((handoff / 'management/control.romcode').read_bytes(), bootrom.image())
+            self.assertIn('u_manager/u_rom', (handoff / 'constraints/preserve_macros.tcl').read_text())
             self.assertEqual(timing['timing_exceptions'], '')
 
     @patch.dict('os.environ', PLL_TIMING='bp')
@@ -128,7 +177,8 @@ class EccProjectTest(unittest.TestCase):
             config = tomllib.loads(ecc_flow.frame(project, project / 'process', args))
             self.assertEqual(config['params']['floorplan']['core_margin'], [140, 140.4])
             self.assertEqual(config['params']['macro']['placements'],
-                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX')])
+                             [dict(instance='u_pll', x=155.8, y=154.8, orientation='MX'),
+                              dict(instance='u_manager.u_rom', x=174.0, y=302.4, orientation='R0')])
             timing = tomllib.loads((project / 'timing.toml').read_text())
             self.assertIn('pll_out -period 40.000000000', timing['primary_clocks'])
             lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
