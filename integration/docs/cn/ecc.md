@@ -40,6 +40,14 @@ ECC 运行到 `post_floorplan`，默认工程名为 `reference-floorplan`。检�
 
 `make ecc-synth` 和 `make ecc-floorplan` 要求综合后生成建立、保持路径和有效的最差裕量。缺少时序报告会使检查失败。负裕量会保留在报告中供诊断。判断收敛时，还需逐模式核实选择器后的时钟传播及电气检查。
 
+## 预布局修复
+
+```sh
+make ecc-preplace ECC_RUN=chip-pre
+```
+
+使用新工程从综合运行到 ECC Sizer 的 `preplace`。默认工程名为 `reference-preplace`。该阶段在标准单元放置前修复高扇出网络，保留 `floorplan-summary.json`，并在 `preplace-summary.json` 记录实例变动、输出摘要和修复后的 RDL 接触检查。检查会拒绝固定位置变化、实例删除和供电条带数量变化。此时没有布线寄生参数，需在布局布线后复查转换时间、电容和时序。
+
 ## 运行到 DRC
 
 槽 0 参考组装使用 50 MHz 板钟和 100 MHz PLL 输出约束。默认布局目标密度为 0.55，[合法化配置](../../backend/frame.toml)在标准单元一侧预留 3 个放置站点，为引脚布线留出空间。`ECC_PLACEMENT_DENSITY` 只改变目标密度。更换组装或物理参数后需重新检查布线和填充后版图。

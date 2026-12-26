@@ -372,7 +372,7 @@ def load_steps(workspace):
 
 
 def check_rdl_contacts(layout):
-    """Check horizontal RDL stripes in ECC's CX55 post-floorplan DEF dialect."""
+    """Check horizontal RDL stripes in the floorplanner and Sizer DEF dialects."""
     stripes = {'VDD': [], 'VSS': []}
     vias = {net: set() for net in stripes}
     net = None
@@ -383,23 +383,28 @@ def check_rdl_contacts(layout):
         else:
             raise ValueError('missing SPECIALNETS in ECC floorplan')
         for line in stream:
+            line = line.strip()
             if line.startswith('END SPECIALNETS'):
                 break
             if line.startswith('- '):
                 net = line.split()[1]
-            if net not in stripes or ' RDL ' not in line or ' STRIPE ' not in line:
+            # Sizer writes RV vias on the lower layer and expands the
+            # second Y coordinate. Ignore unrelated T4M2 routes.
+            if net not in stripes or ' STRIPE ' not in line or not (
+                    ' RDL ' in line or (' T4M2 ' in line and ' RV_' in line)):
                 continue
             match = re.fullmatch(
-                r'(?:NEW|\+ ROUTED) RDL (\d+) \+ SHAPE STRIPE \( (\d+) (\d+) \) (.+)',
-                line.strip())
+                r'(?:NEW|\+ ROUTED) (?:RDL|T4M2) (\d+) \+ SHAPE STRIPE \( (\d+) (\d+) \) (.+)',
+                line)
             if not match:
                 raise ValueError(f'unrecognized {net} RDL geometry: {line.strip()}')
             width, x, y = map(int, match.groups()[:3])
             end = match[4]
             if width == 0 and end.startswith('RV_'):
                 vias[net].add((x, y))
-            elif width > 0 and (segment := re.fullmatch(r'\( (\d+) \* \)', end)):
-                stripes[net].append((x, int(segment[1]), y))
+            elif width > 0 and (segment := re.fullmatch(rf'\( (\d+) (?:\*|{y}) \)', end)):
+                other = int(segment[1])
+                stripes[net].append((min(x, other), max(x, other), y))
             else:
                 raise ValueError(f'unrecognized {net} RDL stripe: {line.strip()}')
         else:
@@ -435,6 +440,26 @@ def check_floorplan(project):
     return {'pll': check_pll_layout(layout), 'rom': check_rom_layout(layout),
             'rdl_stripes_with_vias': check_rdl_contacts(layout),
             'sha256': {str(p.relative_to(project)): digest(p) for p in evidence}}
+
+
+def check_preplace(project, floorplan):
+    workspace = project / 'impl'
+    step = load_steps(workspace)['preplace']
+    if step['state'] != 'Success':
+        raise ValueError('ECC preplace did not complete successfully')
+    directory = workspace / step['directory']
+    feature = directory / 'feature/preplace.step.json'
+    actions = json.loads(feature.read_text())['actions']
+    if actions['fixed_placement_changes'] or actions['removed_instances']:
+        raise ValueError('unexpected fixed placement changes or removals during preplace')
+    layout = directory / 'output/FrameTop_preplace.def.gz'
+    netlist = directory / 'output/FrameTop_preplace.v.gz'
+    result = {'pll': check_pll_layout(layout), 'rom': check_rom_layout(layout),
+              'rdl_stripes_with_vias': check_rdl_contacts(layout)}
+    if result['rdl_stripes_with_vias'] != floorplan['rdl_stripes_with_vias']:
+        raise ValueError('RDL stripe counts changed during preplace')
+    return dict(result, actions=actions, sha256={
+        str(p.relative_to(project)): digest(p) for p in (layout, netlist, feature)})
 
 
 def filled_inputs(workspace, steps):
@@ -636,7 +661,9 @@ def implement(ecc, project, stage, *, resume=False):
         scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
         print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
         return
-    if stage == 'post_floorplan':
+    if stage == 'preplace':
+        (project / 'preplace-summary.json').unlink(missing_ok=True)
+    if stage in ('post_floorplan', 'preplace'):
         (project / 'floorplan-summary.json').unlink(missing_ok=True)
     options = ['--resume'] if resume else []
     if stage != 'harden':
@@ -644,13 +671,17 @@ def implement(ecc, project, stage, *, resume=False):
             options.extend(['--from', 'synthesis'])
         options.extend(['--to', stage])
     run(ecc, project, *options, check_signoff=stage == 'harden')
-    if stage in ('synthesis', 'post_floorplan', 'harden'):
+    if stage in ('synthesis', 'post_floorplan', 'preplace', 'harden'):
         timing = check_synthesis(project / 'impl')
         print('ECC post-synthesis WNS (ns):', {k: timing[k]['wns'] for k in ('setup', 'hold')})
-    if stage == 'post_floorplan':
+    if stage in ('post_floorplan', 'preplace'):
         summary = check_floorplan(project)
         (project / 'floorplan-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('ECC floorplan checks passed:', summary['rdl_stripes_with_vias'])
+        if stage == 'preplace':
+            result = check_preplace(project, summary)
+            (project / 'preplace-summary.json').write_text(json.dumps(result, indent=2) + '\n')
+            print('ECC preplace added instances:', result['actions']['added_instances'])
 
 
 def main():
@@ -665,7 +696,8 @@ def main():
     parser.add_argument('--workspace', default='impl')
     parser.add_argument('--archived-summary', type=Path)
     parser.add_argument('--stage', default='harden',
-                        choices=('check', 'synthesis', 'post_floorplan', 'drc', 'harden', 'status', 'resume', 'signoff', 'audit'))
+                        choices=('check', 'synthesis', 'post_floorplan', 'preplace', 'drc',
+                                 'harden', 'status', 'resume', 'signoff', 'audit'))
     args = parser.parse_args()
     if args.placement_density is not None and not 0.0 < args.placement_density <= 1.0:
         parser.error('placement density must be in (0, 1]')

@@ -40,6 +40,14 @@ ECC stops at `post_floorplan`. The default run name is `reference-floorplan`. Th
 
 `make ecc-synth` and `make ecc-floorplan` require post-synthesis setup and hold paths and finite worst slack. Missing timing reports fail the check. Negative slack remains visible for diagnosis. Review clock propagation beyond the mux by mode and inspect electrical violations before claiming closure.
 
+## Repair high fanout before placement
+
+```sh
+make ecc-preplace ECC_RUN=chip-pre
+```
+
+Start a fresh project to run synthesis through ECC Sizer's `preplace` stage. The default run name is `reference-preplace`. Sizer repairs high fanout before standard-cell placement. The runner retains `floorplan-summary.json` and records instance changes, output hashes and a second RDL contact check in `preplace-summary.json`. It rejects fixed placement changes, instance removals and changed supply stripe counts. Recheck transitions, capacitance and timing after routing with parasitics.
+
 ## Run through DRC
 
 The slot 0 reference uses a 50 MHz board clock and a 100 MHz PLL output constraint. The default placement density is 0.55. The [legalization settings](../../backend/frame.toml) reserve three placement sites on one side of standard cells for pin access. `ECC_PLACEMENT_DENSITY` changes only the placement density. Check routing and the filled layout again after any change to the assembly or physical parameters.
