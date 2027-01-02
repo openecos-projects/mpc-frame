@@ -25,9 +25,26 @@ class EccDrcTest(unittest.TestCase):
         self.write(self.flow, {'steps': steps})
         self.write(self.project / 'inputs.json', {})
         self.write(self.project / 'handoff/tapeout.lock.json', {})
-        self.route = workspace / '0_routing/feature/routing.step.json'
-        self.write(self.route, {'routing': {'active_nets_connected': True, 'VR': {
-            'within_net_total_violation_num': 0, 'among_net_total_violation_num': 0}}})
+        self.route_telemetry = workspace / '0_routing/analysis/telemetry.json'
+        self.write(self.route_telemetry, {
+            'completed': True,
+            'ok': True,
+            'terminal_stage': 'detailed_route',
+            'stages': [{
+                'stage': 'detailed_route',
+                'dr_drc_clean': True,
+                'dr_total_violations': 0,
+                'dr_within_net_violations': 0,
+                'dr_among_net_violations': 0,
+            }],
+        })
+        self.route_qor = workspace / '0_routing/analysis/qor_metrics.json'
+        self.write(self.route_qor, {
+            'schema_version': 3,
+            'metrics': [
+                {'id': 'route_dr_total_violation_count', 'value': 0},
+            ],
+        })
         output = workspace / '1_filler/output'
         output.mkdir(parents=True)
         self.layout = output / 'FrameTop_filler.def.gz'
@@ -224,9 +241,14 @@ class EccDrcTest(unittest.TestCase):
             (self.lvs_request, ('design_source', 'attempt_id'), 'different'),
             (self.lvs, ('run', 'state'), 'Failed'),
             (self.lvs, ('violations_truncated',), True),
-            (self.route, ('routing', 'active_nets_connected'), False),
-            (self.route, ('routing', 'VR', 'among_net_total_violation_num'), 1),
-            (self.route, ('routing', 'VR', 'within_net_total_violation_num'), 1),
+            (self.route_telemetry, ('completed',), False),
+            (self.route_telemetry, ('terminal_stage',), 'post_gr'),
+            (self.route_telemetry, ('stages', 0, 'dr_drc_clean'), False),
+            (self.route_telemetry, ('stages', 0, 'dr_total_violations'), 1),
+            (self.route_telemetry, ('stages', 0, 'dr_within_net_violations'), 1),
+            (self.route_telemetry, ('stages', 0, 'dr_among_net_violations'), 1),
+            (self.route_qor, ('metrics', 0, 'value'), 1),
+            (self.route_qor, ('metrics', 0, 'value'), False),
             (self.request, ('inputs', 'design', 'def'), 'other.def'),
             (self.request, ('attempt_id',), 'stale'),
             (self.request, ('design_source', 'attempt_id'), 'stale'),
@@ -262,3 +284,12 @@ class EccDrcTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 ecc_flow.implement('ecc', self.project, 'drc', resume=True)
             self.assertFalse(summary.exists())
+
+    def test_routing_accepts_qor_metrics_only_and_rejects_missing_evidence(self):
+        self.route_telemetry.unlink()
+        summary = ecc_flow.check_drc(self.project)
+        self.assertEqual(summary['routing_violations'], 0)
+        self.assertIn('impl/0_routing/analysis/qor_metrics.json', summary['sha256'])
+        self.route_qor.unlink()
+        with self.assertRaisesRegex(ValueError, 'routing violations'):
+            ecc_flow.check_drc(self.project)
