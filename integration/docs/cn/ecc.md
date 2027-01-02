@@ -13,8 +13,8 @@
 ## 环境
 
 1. 运行 `make setup`。验证环境使用 Python 3.12。
-2. 准备 [ECOS 安装器的 CLI nightly](https://github.com/openecos-projects/ecos-installer/releases/tag/v0.1.0-nightly.20261222) 和配套 OSS CAD Suite。让 `ecc` 位于 PATH，或用 `ECC` 指向它。使用解包目录时，设置 `CHIPCOMPILER_OSS_CAD_DIR`、`CHIPCOMPILER_ECC_SIZER_ROOT`、`CHIPCOMPILER_KEPLER_FORMAL_ROOT`。保证布局工具可以访问 CUDA 设备。日志中的 `ecc version` 和发行包 `ecos-manifest.toml` 一起标识工具版本。
-3. 将 `ICS55_PDK_ROOT` 指向 [ICsprout55 主线提交 525ac377](https://github.com/openecos-projects/icsprout55-pdk/tree/525ac37736bc43223259d853e20314f5bf60fe33)。按 PDK 的发布清单补齐 9T SVT、LVT、HVT 的 BASIC NLDM 和 GDS，以及 CDG IO 和 PAD 的 GDS。运行前会检查[固定输入](../../backend/pdk.sha256)和发布文件摘要。工程的 `process/` 用符号链接提供 ECC 所需的 RC 文件路径，保留原 PDK 目录结构。
+2. 准备 [ECOS 安装器的 CLI nightly](https://github.com/openecos-projects/ecos-installer/releases/tag/v0.1.0-nightly.20261222) 和配套 OSS CAD Suite。让 `ecc` 位于 PATH，或用 `ECC` 指向它。使用解包目录时，设置 `CHIPCOMPILER_OSS_CAD_DIR`、`CHIPCOMPILER_ECC_PLACEOPT_ROOT`、`CHIPCOMPILER_KEPLER_FORMAL_ROOT`。保证布局工具可以访问 CUDA 设备。日志中的 `ecc version` 和发行包 `ecos-manifest.toml` 一起标识工具版本。
+3. 将 `ICS55_PDK_ROOT` 指向 [ICsprout55 主线提交 526d0f7](https://github.com/openecos-projects/icsprout55-pdk/tree/526d0f7)。按 PDK 的发布清单补齐 9T SVT、LVT、HVT 的 BASIC NLDM 和 GDS，以及 CDG IO 和 PAD 的 GDS。运行前会检查[固定输入](../../backend/pdk.sha256)和发布文件摘要。工程的 `process/` 用符号链接保留 PDK 的 `techfile/preRoute/`、`techfile/signoff/` 与 `techfile/tech/` 目录结构，不改动原 PDK 目录。
 4. 将本机路径保存在环境变量或忽略的 `.local/env.sh` 中。各命令在仓库根目录执行。
 
 ## 管理核 ROM
@@ -40,17 +40,9 @@ ECC 运行到 `post_floorplan`，默认工程名为 `reference-floorplan`。检�
 
 `make ecc-synth` 和 `make ecc-floorplan` 要求综合后生成建立、保持路径和有效的最差裕量。缺少时序报告会使检查失败。负裕量会保留在报告中供诊断。判断收敛时，还需逐模式核实选择器后的时钟传播及电气检查。
 
-## 预布局修复
-
-```sh
-make ecc-preplace ECC_RUN=chip-pre
-```
-
-使用新工程从综合运行到 ECC Sizer 的 `preplace`。默认工程名为 `reference-preplace`。该阶段在标准单元放置前修复高扇出网络，保留 `floorplan-summary.json`，并在 `preplace-summary.json` 记录实例变动、输出摘要和修复后的 RDL 接触检查。检查会拒绝固定位置变化、实例删除和供电条带数量变化。此时没有布线寄生参数，需在布局布线后复查转换时间、电容和时序。
-
 ## 运行到 DRC
 
-槽 0 参考组装使用 50 MHz 板钟和 100 MHz PLL 输出约束。默认布局目标密度为 0.55，[合法化配置](../../backend/frame.toml)在标准单元一侧预留 3 个放置站点，为引脚布线留出空间。`ECC_PLACEMENT_DENSITY` 只改变目标密度。更换组装或物理参数后需重新检查布线和填充后版图。
+槽 0 参考组装使用 50 MHz 板钟和 100 MHz PLL 输出约束。默认布局目标密度为 0.55，[布局配置](../../backend/frame.toml)在标准单元预留 3 个放置站点（`place.cell_padding_sites = 3`），为引脚布线留出空间。`ECC_PLACEMENT_DENSITY` 只改变目标密度。更换组装或物理参数后需重新检查布线和填充后版图。
 
 ```sh
 make ecc-drc ECC_RUN=chip-drc REFERENCE_PLL=1 PLL_TIMING=32,0,3
@@ -62,7 +54,7 @@ make mapped-reference-test ECC_RUN=chip-drc
 
 `make ecc-drc` 创建独立工程，默认名 `reference-drc`。可传入 `ASSEMBLY` 和 `LIBRARIES`。ECC 从综合运行到内置 DRC，使用填充后的 DEF。中断后用 `make ecc-resume ECC_RUN=chip-drc` 继续同一范围。恢复和查询都要指定原来的工程名。修改输入后请换新名字。该流程到 DRC 为止，不调用后续签核命令。
 
-ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求活动网络连通、布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。核对一颗已放置的 PLL、信号引脚及交付清单指定的供电状态。当前六个 PLL 电源端留空，电源网络接入后需重新验证。PLL 范围见 [PLL 文档](pll.md)。
+ECC 先运行至填充，脚本在 `drc-inputs.json` 中记录该次填充的运行编号、DEF 和 Verilog 摘要，再由 ECC 继续执行 LVS 和 DRC。恢复时复核这些输入。已执行检查但缺少原始摘要的工程需新建运行。验收要求 `analysis/telemetry.json` / `analysis/qor_metrics.json` 中布线违规为零、实体数量一致、信号与 VDD/VSS 网络无开短路，并核对两次请求的输入、运行编号、明细和 `quality.lvs.clean`、`quality.drc.clean`。核对一颗已放置的 PLL、信号引脚及交付清单指定的供电状态。当前六个 PLL 电源端留空，电源网络接入后需重新验证。PLL 范围见 [PLL 文档](pll.md)。
 
 成功后 `build/ecc/chip-drc/drc-summary.json` 记录证据和 `input_binding=precheck`。`make ecc-audit` 只读复核。复查已归档的 DEF 可指定 `ECC_ARCHIVED_SUMMARY` 指向可信的既有摘要，直接从 impl 派生的工作区另指定 `ECC_WORKSPACE`。这种复核标记为 `archived_def`，只能确认历史 DEF 摘要和现存报告，无法补证检查前的网表摘要。
 
@@ -94,6 +86,6 @@ ecc signoff check --workspace impl --plain
 - [时序输入](../../backend/timing.toml) 对应 50 MHz 板级时钟，输入延迟最大 2 ns、最小 −0.1 ns，输出延迟最大 1 ns、最小 −0.1 ns，输入转换时间 0.2 ns。ECC 提供负载和时钟不确定度。无手工复位或跨时钟路径豁免。CKOUT1 是独立时钟根，默认周期 10 ns。交付包的独立 SDC 不参与 ECC 流程。
 - [物理配置](../../backend/frame.toml) 为四边 [IO 环](../../backend/io.json) 横向预留 140 µm、纵向预留 140.4 µm，目标核心利用率为 16%。显式保留 RTL 的门控单元，禁止综合额外插入 CKGT 门控，避免单负载时钟树无法构建。所有组装均由 ECC 将 PLL 固定在左下角 (195.8, 154.8) µm，镜像方向 MX，为左侧 RDL 地线留出过孔空间，并保持 MET3 条带与 MET4 过孔阵列的间距。每次更换设计后仍需检查填充 DEF 的连通性与 DRC。
 - 主线 LEF 的 PFILL2 宽 2 µm，POC 只覆盖一侧的 1 µm。IO 填充列表改用 PFILL1 覆盖这类间隙，保留 PVDDPOC 和独立的 POC 网络。
-- 默认 `ECC_OPT=diff_opt` 使用 ECC 的布局后优化、diff_sizing、CTS 和合法化。IO 环模式下外部端口在 DEF 中缺少独立布线形状，CTS 后的 Sizer 在 clock 端口报 GRT-0042。该配置省略 `timing_optimization`，因此缺少该步骤的建立、保持和电气修复。要复现 Sizer 路径，使用 `make ecc-backend ECC_OPT=timing_optimization ECC_RUN=sizer01`。
+- 物理实现采用统一的 17 步 PlaceOpt `rtl2gds` 流程（`placement`、`cts` 与 `routing` 均由 `ecc-placeopt` 执行），不再跳过优化步骤。
 - 综合映射使用 SS 1.08 V、125 °C。布线后计划用 SS 两温度配 Cworst 和 RCworst、TT 25 °C 配 TYPICAL、FF 两温度配 Cbest 和 RCbest，共九组。两温度为 −40 °C 和 125 °C。IO 供电分别为 2.97、3.30、3.63 V。芯片功耗和电源分析只取 ECC 的 power_analysis 和 emir 结果。
 - 逐项查看 `impl/home/flow.json`、各步骤的 `log/`、`feature/`、`report/` 和签核检查。布线器内部违规统计、GDS 合并、LVS、DRC、天线、等价性和提取后时序各自独立。结果只覆盖实际完成的检查和相应输入。保留失败、未运行、缺少规则和无模型项目。未覆盖代工厂签核。

@@ -29,53 +29,16 @@ class EccProjectTest(unittest.TestCase):
                 return ecc_flow.check_rdl_contacts(path)
 
             self.assertEqual(check(stripe + '\n' + via), {'VDD': 1, 'VSS': 1})
-            sizer = ('      ' + stripe.replace('152800 *', '152800 252900') +
-                     '\n      ' + via.replace('RDL', 'T4M2'))
-            self.assertEqual(check(sizer), {'VDD': 1, 'VSS': 1})
+            expanded = ('      ' + stripe.replace('152800 *', '152800 252900') +
+                        '\n      ' + via.replace('RDL', 'T4M2'))
+            self.assertEqual(check(expanded), {'VDD': 1, 'VSS': 1})
             for bad in ['', stripe, stripe + '\n' + via.replace('151500', '153000'),
-                        sizer.replace('152800 252900', '152800 252901'),
-                        sizer.replace('RV_', 'VIA4_'),
+                        expanded.replace('152800 252900', '152800 252901'),
+                        expanded.replace('RV_', 'VIA4_'),
                         stripe + '\n' + via.replace('252900', '342900'),
                         stripe + '\n' + via + '\n' + stripe.replace('252900', '342900')]:
                 with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'VSS RDL'):
                     check(bad)
-
-    def test_preplace_checks_both_layouts_and_drops_stale_results(self):
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            summary = project / 'preplace-summary.json'
-            directory = project / 'impl/05_preplace_sizer'
-            (project / 'impl/home').mkdir(parents=True)
-            (project / 'impl/home/flow.json').write_text(json.dumps({'steps': [
-                dict(name='preplace', state='Success', directory=directory.name)]}))
-            (directory / 'feature').mkdir(parents=True)
-            (directory / 'output').mkdir()
-            for ext in ['def', 'v']:
-                (directory / f'output/FrameTop_preplace.{ext}.gz').write_bytes(gzip.compress(b'test'))
-            actions = dict(added_instances=135, fixed_placement_changes=0, removed_instances=0)
-            feature = directory / 'feature/preplace.step.json'
-            feature.write_text(json.dumps(dict(actions=actions)))
-            stripes = dict(VSS=12, VDD=12)
-            floorplan = dict(rdl_stripes_with_vias=stripes)
-            timing = dict(setup=dict(wns=1), hold=dict(wns=0))
-            with patch.object(ecc_flow, 'run') as run, \
-                    patch.object(ecc_flow, 'check_synthesis', return_value=timing), \
-                    patch.object(ecc_flow, 'check_floorplan', return_value=floorplan), \
-                    patch.object(ecc_flow, 'check_pll_layout', return_value='pll'), \
-                    patch.object(ecc_flow, 'check_rom_layout', return_value='rom'), \
-                    patch.object(ecc_flow, 'check_rdl_contacts', return_value=stripes) as contacts:
-                ecc_flow.implement('ecc', project, 'preplace')
-                run.assert_called_once_with('ecc', project, '--from', 'synthesis', '--to',
-                                            'preplace', check_signoff=False)
-                self.assertEqual(json.loads(summary.read_text())['actions'], actions)
-                contacts.return_value = dict(VSS=11, VDD=12)
-                with self.assertRaisesRegex(ValueError, 'RDL stripe counts'):
-                    ecc_flow.implement('ecc', project, 'preplace', resume=True)
-                self.assertFalse(summary.exists())
-                actions['fixed_placement_changes'] = 1
-                feature.write_text(json.dumps(dict(actions=actions)))
-                with self.assertRaisesRegex(ValueError, 'fixed placement'):
-                    ecc_flow.check_preplace(project, floorplan)
 
     def test_floorplan_resume_must_not_reuse_stale_success(self):
         (ROOT / 'build').mkdir(exist_ok=True)
@@ -178,18 +141,29 @@ class EccProjectTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ecc_flow.check_rom_layout(source)
 
-    def test_checksum_and_flat_rc_paths(self):
+    def test_checksum_and_preserved_rc_directories(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            src = root / 'techfile/tech'
-            src.mkdir(parents=True)
-            path = src / 'corner.tech'
-            path.write_text('process')
+            for subdir, filename, content in (
+                ('tech', 'corner.tech', 'process'),
+                ('preRoute', 'corner.captab', 'FORMAT OPEN_CAPTAB 1.0\n'),
+                ('signoff', 'corner.captab', 'signoff-binary'),
+            ):
+                folder = root / 'techfile' / subdir
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / filename).write_text(content)
+            path = root / 'techfile/tech/corner.tech'
             manifest = root / 'sha256'
             manifest.write_text(f'{ecc_flow.digest(path)}  techfile/tech/corner.tech\n')
             ecc_flow.verify(root, manifest)
             view = ecc_flow.pdk_view(root, root / 'run')
-            self.assertTrue((view / 'techfile/corner.tech').samefile(path))
+            self.assertTrue((view / 'techfile/tech/corner.tech').samefile(path))
+            self.assertTrue((view / 'techfile/preRoute/corner.captab').samefile(
+                root / 'techfile/preRoute/corner.captab'))
+            self.assertTrue((view / 'techfile/signoff/corner.captab').samefile(
+                root / 'techfile/signoff/corner.captab'))
+            self.assertFalse((view / 'techfile/corner.captab').exists())
+            self.assertFalse((view / 'techfile/corner.tech').exists())
             self.assertFalse((root / 'techfile/corner.tech').exists())
             path.write_text('different')
             with self.assertRaisesRegex(ValueError, 'mismatch'):
@@ -198,8 +172,7 @@ class EccProjectTest(unittest.TestCase):
                 ecc_flow.verify(root, manifest, ['unlisted.lib'])
 
     def frame_inputs(self, project, macros=()):
-        args = SimpleNamespace(assembly=project / 'assembly.json', libraries=project / 'libraries.json',
-                               optimization='diff_opt')
+        args = SimpleNamespace(assembly=project / 'assembly.json', libraries=project / 'libraries.json')
         args.assembly.write_text(json.dumps({'reference': True, 'macros': macros}))
         args.libraries.write_text(json.dumps({
             'default_dependencies': [STANDARD_LIBRARY],
@@ -235,7 +208,9 @@ class EccProjectTest(unittest.TestCase):
             self.assertFalse({'AVDD', 'AVSS', 'DVDD', 'DVSS', 'DVDD_DRV', 'DVSS_DRV'} &
                              {rule['instance_pin_name'] for rule in connections})
             self.assertEqual(config['flow']['preset'], 'rtl2gds')
-            self.assertEqual(config['flow']['skip_steps'], ['timing_optimization'])
+            self.assertNotIn('skip_steps', config['flow'])
+            self.assertTrue(config['params']['emir']['technology_file_path'].endswith(
+                '/techfile/tech/ICsprout55_RCworst.tech'))
             sources = (project / 'filelist.f').read_text().splitlines()
             self.assertEqual(sources[0], 'handoff/checks/cells.blackbox.sv')
             self.assertIn('+define+FRAME_CX55', sources)

@@ -62,7 +62,8 @@ def pdk_inputs(root):
 
 
 def pdk_view(root, project):
-    # The ECC v2 extractor looks up flat paths. Leave the PDK tree untouched.
+    # Preserve the PDK techfile subdirectories (including preRoute/ and signoff/
+    # CapTable trees) without mutating the source PDK tree.
     view = project / 'process'
     tech = view / 'techfile'
     tech.mkdir(parents=True)
@@ -70,9 +71,6 @@ def pdk_view(root, project):
         (view / name).symlink_to(root / name)
     for source in (root / 'techfile').iterdir():
         (tech / source.name).symlink_to(source)
-    for folder, pattern in [('tech', '*.tech'), ('signoff', '*.captab')]:
-        for source in (root / 'techfile' / folder).glob(pattern):
-            (tech / source.name).symlink_to(source)
     return view
 
 
@@ -213,9 +211,6 @@ def frame(project, view, args):
         raise ValueError("PLL requires a 50 MHz board clock")
     timing.write_text(text.replace(marker, marker + clocks))
     # PLL supply domains are reserved for the chip-level power plan.
-    # ECC's IO-cell floorplan leaves external package pins without routing
-    # shapes. Sizer's post-CTS global router requires a shape on each pin.
-    skip = 'timing_optimization' if args.optimization == 'diff_opt' else 'diff_opt'
     return f'''[design]
 name = "FrameTop"
 top = "FrameTop"
@@ -226,9 +221,8 @@ sdc = "timing.toml"
 preset = "rtl2gds"
 lec_engine = "kepler_formal"
 max_parallel_steps = 3
-skip_steps = ["{skip}"]
 ''' + physical.replace('@IO_DEFINITION@', str(project / 'io.json')).replace(
-        '@RC_TECH@', str(view / 'techfile/ICsprout55_RCworst.tech'))
+        '@RC_TECH@', str(view / 'techfile/tech/ICsprout55_RCworst.tech'))
 
 
 def invoke(ecc, project, *command):
@@ -372,7 +366,7 @@ def load_steps(workspace):
 
 
 def check_rdl_contacts(layout):
-    """Check horizontal RDL stripes in the floorplanner and Sizer DEF dialects."""
+    """Check horizontal RDL stripes in both shorthand and expanded DEF dialects."""
     stripes = {'VDD': [], 'VSS': []}
     vias = {net: set() for net in stripes}
     net = None
@@ -388,8 +382,8 @@ def check_rdl_contacts(layout):
                 break
             if line.startswith('- '):
                 net = line.split()[1]
-            # Sizer writes RV vias on the lower layer and expands the
-            # second Y coordinate. Ignore unrelated T4M2 routes.
+            # Expanded DEF dialects write RV vias on the lower layer and
+            # expand the second Y coordinate. Ignore unrelated T4M2 routes.
             if net not in stripes or ' STRIPE ' not in line or not (
                     ' RDL ' in line or (' T4M2 ' in line and ' RV_' in line)):
                 continue
@@ -442,24 +436,106 @@ def check_floorplan(project):
             'sha256': {str(p.relative_to(project)): digest(p) for p in evidence}}
 
 
-def check_preplace(project, floorplan):
-    workspace = project / 'impl'
-    step = load_steps(workspace)['preplace']
-    if step['state'] != 'Success':
-        raise ValueError('ECC preplace did not complete successfully')
-    directory = workspace / step['directory']
-    feature = directory / 'feature/preplace.step.json'
-    actions = json.loads(feature.read_text())['actions']
-    if actions['fixed_placement_changes'] or actions['removed_instances']:
-        raise ValueError('unexpected fixed placement changes or removals during preplace')
-    layout = directory / 'output/FrameTop_preplace.def.gz'
-    netlist = directory / 'output/FrameTop_preplace.v.gz'
-    result = {'pll': check_pll_layout(layout), 'rom': check_rom_layout(layout),
-              'rdl_stripes_with_vias': check_rdl_contacts(layout)}
-    if result['rdl_stripes_with_vias'] != floorplan['rdl_stripes_with_vias']:
-        raise ValueError('RDL stripe counts changed during preplace')
-    return dict(result, actions=actions, sha256={
-        str(p.relative_to(project)): digest(p) for p in (layout, netlist, feature)})
+def check_routing(routing):
+    """Verify clean detailed routing from analysis/telemetry.json and/or analysis/qor_metrics.json."""
+    telemetry_path = routing / 'analysis/telemetry.json'
+    qor_path = routing / 'analysis/qor_metrics.json'
+    evidence = []
+    verified_zero = False
+
+    def is_zero_int(value):
+        return type(value) is int and value == 0
+
+    def is_zero_number(value):
+        return (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(value)
+            and value == 0
+        )
+
+    if telemetry_path.is_file():
+        data = json.loads(telemetry_path.read_text())
+        if not isinstance(data, dict):
+            raise ValueError('invalid ECC routing telemetry')
+        stopped_after = data.get('stopped_after')
+        if (
+            data.get('cancelled') is True
+            or data.get('ok') is False
+            or bool(data.get('failure_reason'))
+            or (
+                data.get('completed') is not True
+                and not (data.get('ok') is True and stopped_after == 'detailed_route')
+            )
+        ):
+            raise ValueError('ECC routing telemetry did not complete cleanly')
+        rows = data.get('stages', [])
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError('invalid ECC routing telemetry stages')
+        merged = dict(rows[-1]) if rows else {}
+        merged.update({k: v for k, v in data.items() if v is not None})
+        terminal = data.get('terminal_stage') or merged.get('stage')
+        if terminal and terminal != 'detailed_route':
+            raise ValueError(f'ECC routing stopped at {terminal!r}, expected detailed_route')
+        if 'dr_drc_clean' in merged and merged['dr_drc_clean'] is not None:
+            if merged['dr_drc_clean'] is not True:
+                raise ValueError('ECC routing has unresolved violations')
+        counts = {}
+        for key in ('dr_total_violations', 'dr_within_net_violations', 'dr_among_net_violations'):
+            if key in merged and merged[key] is not None:
+                if not is_zero_int(merged[key]):
+                    raise ValueError('ECC routing has unresolved violations')
+                counts[key] = merged[key]
+        if (
+            'dr_total_violations' in counts
+            or {'dr_within_net_violations', 'dr_among_net_violations'} <= counts.keys()
+        ):
+            verified_zero = True
+        evidence.append(telemetry_path)
+
+    if qor_path.is_file():
+        qor = json.loads(qor_path.read_text())
+        if (
+            not isinstance(qor, dict)
+            or qor.get('schema_version') != 3
+            or not isinstance(qor.get('metrics'), list)
+        ):
+            raise ValueError('invalid ECC routing qor_metrics.json')
+        values = {}
+        for row in qor['metrics']:
+            if not isinstance(row, dict) or not isinstance(row.get('id'), str):
+                raise ValueError('invalid ECC routing qor metric record')
+            metric_id = row['id']
+            value = row.get('value')
+            if metric_id in values and values[metric_id] != value:
+                raise ValueError(f'conflicting duplicate routing metric {metric_id}')
+            values[metric_id] = value
+        if 'routing_active_nets_connected' in values:
+            active = values['routing_active_nets_connected']
+            if active not in (True, 1, 1.0):
+                raise ValueError('ECC routing has disconnected nets or unresolved violations')
+        for metric_id in (
+            'route_dr_total_violation_count',
+            'routing_vr_within_net_total_violation_num',
+            'routing_vr_among_net_total_violation_num',
+        ):
+            if metric_id in values:
+                if not is_zero_number(values[metric_id]):
+                    raise ValueError('ECC routing has unresolved violations')
+        if (
+            'route_dr_total_violation_count' in values
+            or {
+                'routing_vr_within_net_total_violation_num',
+                'routing_vr_among_net_total_violation_num',
+            }
+            <= values.keys()
+        ):
+            verified_zero = True
+        evidence.append(qor_path)
+
+    if not evidence or not verified_zero:
+        raise ValueError('missing verified zero routing violations in analysis/telemetry.json or analysis/qor_metrics.json')
+    return evidence
 
 
 def filled_inputs(workspace, steps):
@@ -562,11 +638,7 @@ def check_drc(project, *, workspace_name='impl', archived=None):
         return workspace / step['directory']
 
     routing, filler, lvs, drc = map(completed, ('routing', 'filler', 'lvs', 'drc'))
-    routed = json.loads((routing / 'feature/routing.step.json').read_text())['routing']
-    if (routed['active_nets_connected'] is not True
-            or routed['VR']['within_net_total_violation_num'] != 0
-            or routed['VR']['among_net_total_violation_num'] != 0):
-        raise ValueError('ECC routing has disconnected nets or unresolved violations')
+    routing_evidence = check_routing(routing)
 
     layout = filler / 'output/FrameTop_filler.def.gz'
     netlist = filler / 'output/FrameTop_filler.v.gz'
@@ -579,7 +651,7 @@ def check_drc(project, *, workspace_name='impl', archived=None):
         key = str(layout.relative_to(project))
         if previous['checked_def'] != key or previous['sha256'][key] != current['sha256'][layout.name]:
             raise ValueError('ECC DEF differs from the archived summary')
-    evidence = [layout, netlist, routing / 'feature/routing.step.json']
+    evidence = [layout, netlist, *routing_evidence]
     if archived is None:
         evidence.append(project / 'drc-inputs.json')
     for name, step in [('lvs', lvs), ('drc', drc)]:
@@ -612,7 +684,7 @@ def check_drc(project, *, workspace_name='impl', archived=None):
     inputs = json.loads((project / 'inputs.json').read_text())
     lock = json.loads((project / 'handoff/tapeout.lock.json').read_text())
     evidence.extend([report, details, project / 'inputs.json', project / 'handoff/tapeout.lock.json'])
-    summary = {'violations': count, 'active_nets_connected': True, 'lvs_connected': connected,
+    summary = {'violations': count, 'routing_violations': 0, 'lvs_connected': connected,
                'input_binding': 'precheck' if archived is None else 'archived_def',
                'workspace': workspace_name,
                'checked_def': str(layout.relative_to(project))}
@@ -661,9 +733,7 @@ def implement(ecc, project, stage, *, resume=False):
         scope = 'filled DEF with abstract PLL (GDS excluded)' if 'pll' in result else 'filled DEF'
         print(f'ECC DRC CLEAN: 0 violations on {scope}. Evidence: {summary}')
         return
-    if stage == 'preplace':
-        (project / 'preplace-summary.json').unlink(missing_ok=True)
-    if stage in ('post_floorplan', 'preplace'):
+    if stage == 'post_floorplan':
         (project / 'floorplan-summary.json').unlink(missing_ok=True)
     options = ['--resume'] if resume else []
     if stage != 'harden':
@@ -671,17 +741,13 @@ def implement(ecc, project, stage, *, resume=False):
             options.extend(['--from', 'synthesis'])
         options.extend(['--to', stage])
     run(ecc, project, *options, check_signoff=stage == 'harden')
-    if stage in ('synthesis', 'post_floorplan', 'preplace', 'harden'):
+    if stage in ('synthesis', 'post_floorplan', 'harden'):
         timing = check_synthesis(project / 'impl')
         print('ECC post-synthesis WNS (ns):', {k: timing[k]['wns'] for k in ('setup', 'hold')})
-    if stage in ('post_floorplan', 'preplace'):
+    if stage == 'post_floorplan':
         summary = check_floorplan(project)
         (project / 'floorplan-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('ECC floorplan checks passed:', summary['rdl_stripes_with_vias'])
-        if stage == 'preplace':
-            result = check_preplace(project, summary)
-            (project / 'preplace-summary.json').write_text(json.dumps(result, indent=2) + '\n')
-            print('ECC preplace added instances:', result['actions']['added_instances'])
 
 
 def main():
@@ -691,12 +757,10 @@ def main():
     parser.add_argument('--name', default='reference')
     parser.add_argument('--reference-pll', action='store_true')
     parser.add_argument('--placement-density', type=float)
-    parser.add_argument('--optimization', choices=('diff_opt', 'timing_optimization'),
-                        default='diff_opt')
     parser.add_argument('--workspace', default='impl')
     parser.add_argument('--archived-summary', type=Path)
     parser.add_argument('--stage', default='harden',
-                        choices=('check', 'synthesis', 'post_floorplan', 'preplace', 'drc',
+                        choices=('check', 'synthesis', 'post_floorplan', 'drc',
                                  'harden', 'status', 'resume', 'signoff', 'audit'))
     args = parser.parse_args()
     if args.placement_density is not None and not 0.0 < args.placement_density <= 1.0:

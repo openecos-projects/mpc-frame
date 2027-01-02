@@ -53,8 +53,6 @@ connect_layers = [
 
 [params.step.placement.place]
 num_threads = 8
-
-[params.step.legalization.legalization]
 cell_padding_sites = 3
 
 [params.cts]
